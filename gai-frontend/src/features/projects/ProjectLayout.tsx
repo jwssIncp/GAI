@@ -43,8 +43,8 @@ function scrollIntoStrip(strip: HTMLElement | null) {
  * Barra do projeto escolhido, logo abaixo das sub-abas da área Projetos (Painel Geral, Kick-off,
  * Pendências - Campo, ...): nome do projeto, "Trocar projeto" e as telas da sub-aba ativa quando
  * ela tem mais de uma (ex.: Inventário › Itens inventariados · Importações). No Painel Geral,
- * mostra as telas do GAI que não existem no sistema anterior: resumo/cadastro, dashboard,
- * unidades, contratos, financeiro e exportações. Destinos e permissões são os mesmos de antes.
+ * mostra só Resumo, Dashboard e Exportações; Comercial e Financeiro ficam no menu do topo e nos
+ * cartões do Resumo. Destinos e permissões são os mesmos de antes.
  */
 export function ProjectNavigation({ projectId }: { projectId: string }) {
   const location = useLocation();

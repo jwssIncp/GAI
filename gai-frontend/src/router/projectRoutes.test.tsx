@@ -175,16 +175,11 @@ describe("Production project route tree: persistent navigation", () => {
       expect(bar()).toBe(nav);
       expect(nav.closest("[data-project-id]")).toBe(wrapper);
     };
-    // Painel Geral: telas do projeto (Painel) e Financeiro na mesma barra.
-    expect(
-      linkNames(within(nav).getByRole("group", { name: "Telas de Painel Geral" })),
-    ).toEqual(["Resumo", "Dashboard", "Unidades", "Configurações", "Remuneração", "Despesas"]);
+    // Painel Geral: só as telas do próprio projeto (Resumo, Dashboard e Exportações).
+    const overview = () => within(nav).getByRole("group", { name: "Telas de Painel Geral" });
+    expect(linkNames(overview())).toEqual(["Resumo", "Dashboard"]);
     for (const [label, suffix, heading] of [
-      ["Remuneração", "finance/remuneration", "Remuneração"],
-      ["Despesas", "finance", "Financeiro"],
       ["Dashboard", "dashboard", "Dashboard"],
-      ["Unidades", "summary#unidades", "Resumo"],
-      ["Configurações", "summary#configuracoes", "Resumo"],
       ["Resumo", "summary", "Resumo"],
     ] as const) {
       await ui.click(within(nav).getByRole("link", { name: label }));
@@ -198,6 +193,16 @@ describe("Production project route tree: persistent navigation", () => {
         "aria-current",
         "page",
       );
+      keepsBar();
+    }
+    // Remuneração e Despesas não ficam na barra, mas abrem dentro do Painel Geral (menu do
+    // topo e cartões do Resumo), sem trocar de sub-aba nem desmontar a barra.
+    for (const [suffix, heading] of [["finance/remuneration", "Remuneração"], ["finance", "Financeiro"]] as const) {
+      await act(() => router.navigate("/app/projects/31/" + suffix));
+      expect(await screen.findByRole("heading", { name: heading + " · 31" })).toBeInTheDocument();
+      expect(linkNames(overview())).toEqual(["Resumo", "Dashboard"]);
+      expect(within(nav).queryByRole("link", { name: "Remuneração" })).not.toBeInTheDocument();
+      expect(within(nav).queryByRole("link", { name: "Despesas" })).not.toBeInTheDocument();
       keepsBar();
     }
     // Conciliação Físico-Contábil: a barra passa a listar só as telas dessa sub-aba.
@@ -288,37 +293,19 @@ describe("Production project route tree: persistent navigation", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("lists external finance screens directly in Painel Geral when internal finance tabs are hidden", async () => {
-    // Sem payments:read/expenses:read: Remuneração e Despesas ficam ocultas e o Financeiro
-    // mostra só as telas globais (fora do projeto), filtradas pelo projeto.
+  it("keeps Painel Geral to Resumo, Dashboard and Exportações even with every commercial and finance grant", async () => {
+    // A barra juntava até 15 abas (Painel, Comercial e Financeiro). Comercial e Financeiro saíram:
+    // ficam no menu do topo e nos cartões do Resumo.
     const router = setup(
       "/app/projects/31/summary",
-      withGrants("projects:read", "receivables:read", "cash-flow:read", "dre:read"),
+      withGrants("projects:read", "project-units:read", "export-jobs:read", "contracts:read", "budgets:read", "payments:read", "expenses:read", "expense-accountabilities:read", "asset-tag-orders:read", "commissions:read", "receivables:read", "cash-flow:read", "dre:read"),
     );
     const nav = await screen.findByRole("navigation", { name: "Abas do projeto" });
     const screens = within(nav).getByRole("group", { name: "Telas de Painel Geral" });
-    expect(linkNames(screens)).toEqual([
-      "Resumo",
-      "Dashboard",
-      "Configurações",
-      "Recebíveis",
-      "Fluxo de caixa",
-      "DRE gerencial",
-    ]);
-    expect(within(screens).getByText("Financeiro")).toBeInTheDocument();
-    expect(within(screens).queryByText("Comercial")).not.toBeInTheDocument();
-    expect(within(nav).queryByRole("link", { name: "Remuneração" })).not.toBeInTheDocument();
-    expect(within(screens).getByRole("link", { name: "Recebíveis" })).toHaveAttribute(
-      "href",
-      "/app/finance/receivables?project_id=31",
-    );
-    expect(within(screens).getByRole("link", { name: "DRE gerencial" })).toHaveAttribute(
-      "href",
-      "/app/finance/dre?project_id=31",
-    );
-    // Abas externas nunca ficam como página atual.
+    expect(linkNames(screens)).toEqual(["Resumo", "Dashboard", "Exportações"]);
+    for (const hidden of ["Painel", "Comercial", "Financeiro", "Unidades", "Configurações", "Contratos", "Recebíveis", "DRE gerencial"])
+      expect(within(screens).queryByText(hidden)).not.toBeInTheDocument();
     expect(within(screens).getByRole("link", { name: "Resumo" })).toHaveAttribute("aria-current", "page");
-    expect(within(screens).getByRole("link", { name: "Recebíveis" })).not.toHaveAttribute("aria-current");
     expect(router.state.location.pathname).toBe("/app/projects/31/summary");
   });
 
@@ -331,10 +318,10 @@ describe("Production project route tree: persistent navigation", () => {
     expect(linkNames(nav)).toEqual(["Trocar projeto"]);
     await act(() => router.navigate("/app/projects/31/finance/remuneration"));
     expect(await screen.findByRole("heading", { name: "Remuneração · 31" })).toBeInTheDocument();
-    // Painel Geral sem projects:read: Resumo, Dashboard, Unidades e Configurações ficam ocultas.
-    expect(
-      linkNames(within(nav).getByRole("group", { name: "Telas de Painel Geral" })),
-    ).toEqual(["Remuneração", "Despesas"]);
+    // Painel Geral sem projects:read: Resumo e Dashboard ficam ocultas e Remuneração e Despesas
+    // não ficam na barra; sobra só "Trocar projeto".
+    expect(within(nav).queryByRole("group")).not.toBeInTheDocument();
+    expect(linkNames(nav)).toEqual(["Trocar projeto"]);
     expect(within(nav).queryByRole("link", { name: "Kick-off" })).not.toBeInTheDocument();
     expect(within(nav).queryByRole("link", { name: "Unidades" })).not.toBeInTheDocument();
     await act(() => router.navigate("/app/projects/31/preparation/kickoff"));

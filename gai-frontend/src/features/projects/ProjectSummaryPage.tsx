@@ -29,6 +29,7 @@ import { formatProjectDate } from './projectFields';
 import { ProjectRegistrationDetails } from './ProjectRegistrationDetails';
 import { ProjectUnitsPanel } from './ProjectUnitsPanel';
 import { canMutateProjectOperations } from './projectLifecycle';
+import { projectTabAlerts } from './projectNavigation';
 import { useProject, useProjectDashboard } from './projectQueries';
 
 const projectStatusLabels: Record<ProjectStatus, string> = {
@@ -264,12 +265,22 @@ function QuickActions({ project }: { project: Project }) {
 }
 
 function ModuleSummary({ projectId, summary }: { projectId: number; summary: ProjectSummary }) {
-  const modules = [
+  // Remuneração e Despesas saíram da barra do Painel Geral: o alerta ⚠ delas (só para quem
+  // aprova ou reprograma) passa a aparecer no cartão do módulo, com a mesma regra da barra.
+  const { hasPermission } = usePermissions();
+  const alerts = projectTabAlerts(summary, {
+    approvePayments: hasPermission('payments:approve'),
+    approveExpenses: hasPermission('expenses:approve'),
+    reschedulePayments: hasPermission('payments:reschedule'),
+  });
+  const modules: Array<{ title: string; description: string; to: string; permissions: string[]; alert?: string }> = [
     { title: 'Itens inventariados', description: `${summary.inventory.pending_items} pendentes, ${summary.inventory.divergent_items} divergentes e ${summary.inventory.not_found_items} não encontrados.`, to: `/app/projects/${projectId}/inventory-items`, permissions: ['inventory-items:read'] },
     { title: 'Inventário operacional', description: 'Sessões, rodadas, observações, reinventários e conciliações versionadas.', to: `/app/projects/${projectId}/inventory/sessions`, permissions: ['inventory-sessions:read'] },
     { title: 'Base contábil', description: `${summary.accounting.total_accounting_items} itens, ${summary.accounting.matched_accounting_items} conciliados e ${summary.accounting.divergent_accounting_items} divergentes.`, to: `/app/projects/${projectId}/accounting-items`, permissions: ['inventory-accounting-items:read'] },
     { title: 'Pendências', description: `${summary.pending_issues.open_pending_issues} abertas, ${summary.pending_issues.resolved_pending_issues} resolvidas e ${summary.pending_issues.critical_pending_issues} críticas.`, to: `/app/projects/${projectId}/pending-issues`, permissions: ['inventory-pending-issues:read'] },
-    { title: 'Financeiro', description: summary.financial ? `${formatMoney(summary.financial.financial_total_amount)} em pagamentos e despesas.` : 'Resumo financeiro não retornado pelo dashboard.', to: `/app/projects/${projectId}/finance`, permissions: ['payments:read', 'expenses:read'] },
+    { title: 'Contratos', description: 'Contratos do projeto, aditivos e indicadores comerciais.', to: `/app/projects/${projectId}/contracts`, permissions: ['contracts:read'] },
+    { title: 'Remuneração', description: 'Diárias dos inventariantes no projeto, aprovação e pagamento.', to: `/app/projects/${projectId}/finance/remuneration`, permissions: ['payments:read'], alert: alerts.remuneration?.description },
+    { title: 'Financeiro', description: summary.financial ? `${formatMoney(summary.financial.financial_total_amount)} em pagamentos e despesas.` : 'Resumo financeiro não retornado pelo dashboard.', to: `/app/projects/${projectId}/finance`, permissions: ['payments:read', 'expenses:read'], alert: alerts.finance?.description },
     { title: 'Prestação de contas', description: 'Despesas elegíveis, fechamento e parcelas com total calculado pelo sistema.', to: `/app/projects/${projectId}/finance/accountabilities`, permissions: ['expense-accountabilities:read'] },
     { title: 'Importações', description: summary.imports ? `${summary.imports.total_import_sessions} sessões, ${summary.imports.processing_import_sessions} em processamento e ${summary.imports.failed_import_sessions} com falha.` : 'Resumo de importações não retornado pelo dashboard.', to: `/app/projects/${projectId}/import-sessions`, permissions: ['import-sessions:read'] },
     { title: 'Exportações', description: summary.exports ? `${summary.exports.total_export_jobs} jobs, ${summary.exports.finished_export_jobs} concluídos e ${summary.exports.failed_export_jobs} com falha.` : 'Nenhuma exportação registrada.', to: `/app/projects/${projectId}/export-jobs`, permissions: ['export-jobs:read'] },
@@ -289,6 +300,11 @@ function ModuleSummary({ projectId, summary }: { projectId: number; summary: Pro
                 <span className="grid size-7 place-items-center rounded-lg bg-muted text-muted-foreground transition group-hover:bg-primary group-hover:text-primary-foreground">→</span>
               </div>
               <p className="mt-2 text-sm leading-6 text-muted-foreground">{module.description}</p>
+              {module.alert ? (
+                <p className="mt-2 flex items-center gap-1.5 text-sm font-medium text-destructive">
+                  <AlertTriangle size={14} aria-hidden="true" /> Atenção: {module.alert}
+                </p>
+              ) : null}
             </Link>
           </PermissionGate>
         ))}

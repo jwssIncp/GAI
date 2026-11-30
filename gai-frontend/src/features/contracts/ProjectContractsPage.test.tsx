@@ -109,11 +109,11 @@ describe("Project contract workspace", () => {
     expect(mocks.get).toHaveBeenCalledWith(7, 3);
     expect(screen.getByText("R$ 100,10")).toBeInTheDocument();
     expect(screen.getByText("R$ 100,30")).toBeInTheDocument();
-    expect(
-      within(
-        screen.getByRole("navigation", { name: "Abas do projeto" }),
-      ).getByRole("link", { name: "Contratos" }),
-    ).toHaveAttribute("aria-current", "page");
+    // A barra do projeto continua (Painel Geral), mas Contratos não é mais uma aba dela:
+    // abre pelo cartão do Resumo e pelo menu Comercial.
+    const nav = screen.getByRole("navigation", { name: "Abas do projeto" });
+    expect(within(nav).getByRole("link", { name: /Trocar projeto/ })).toBeInTheDocument();
+    expect(within(nav).queryByRole("link", { name: "Contratos" })).not.toBeInTheDocument();
   });
   it("histórico de versões e aditivos mostra o nome do responsável, nunca o ID", async () => {
     mocks.get.mockResolvedValue({

@@ -31,8 +31,8 @@ const previousTabs: Array<[path: string, permissions: string[]]> = [
   ["finance/accountabilities", ["expense-accountabilities:read"]],
   ["import-sessions", ["import-sessions:read"]],
   ["export-jobs", ["export-jobs:read"]],
-  ["summary#unidades", ["projects:read", "project-units:read"]],
-  ["summary#configuracoes", ["projects:read"]],
+  // "Unidades" e "Configurações" saíram da barra: eram só trechos do Resumo, e os endereços
+  // summary#unidades e summary#configuracoes continuam abrindo o Resumo.
   // Menu no padrão Netlify: aba "Avaliação" própria, que abre Itens no painel de avaliação.
   ["inventory-items#avaliacao", ["inventory-items:read", "asset-valuations:read"]],
 ];
@@ -76,8 +76,8 @@ describe("Navegação do projeto em dois níveis", () => {
 
   it.each([
     ["/app/projects/7/summary", "", "summary", "overview"],
-    ["/app/projects/7/summary", "#unidades", "units", "overview"],
-    ["/app/projects/7/summary", "#configuracoes", "settings", "overview"],
+    ["/app/projects/7/summary", "#unidades", "summary", "overview"],
+    ["/app/projects/7/summary", "#configuracoes", "summary", "overview"],
     ["/app/projects/7/summary", "#inventariantes", "field-team", "field"],
     ["/app/projects/7/preparation/client-checklist", "", "preparation", "kickoff"],
     ["/app/projects/7/inventory/sessions/12", "", "inventory-sessions", "reconciliation"],

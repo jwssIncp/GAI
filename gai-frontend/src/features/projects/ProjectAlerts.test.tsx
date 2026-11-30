@@ -168,26 +168,23 @@ describe("Exibição dos alertas nas telas da sub-aba ativa", () => {
     expect(ids).toEqual(["project-tab-alert-pending-issues"]);
   });
 
-  it("no Painel Geral (Painel, Comercial, Financeiro), Remuneração alerta para quem aprova diárias", async () => {
-    const nav = renderAt("/app/projects/10/finance", user([...everything, "payments:approve"]));
+  it("no Painel Geral, Remuneração e Despesas não ficam na barra: o alerta delas vai para o cartão do Resumo", async () => {
+    const nav = renderAt("/app/projects/10/finance", user([...everything, "payments:approve", "expenses:approve"]));
     const screens = nav.getByRole("group", { name: "Telas de Painel Geral" });
-    expect(within(screens).getByText("Painel")).toBeInTheDocument();
-    expect(within(screens).getByText("Comercial")).toBeInTheDocument();
-    expect(within(screens).getByText("Financeiro")).toBeInTheDocument();
-    const remuneration = nav.getByRole("link", { name: "Remuneração" });
-    await waitFor(() => expect(remuneration).toHaveAttribute("aria-describedby"));
-    expect(description(remuneration)).toBe("Atenção: 1 diária aguardando sua aprovação");
-    expect(nav.getByRole("link", { name: "Despesas" })).not.toHaveAttribute("aria-describedby");
+    expect(within(screens).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([
+      "/app/projects/10/summary",
+      "/app/projects/10/dashboard",
+      "/app/projects/10/export-jobs",
+    ]);
+    await waitFor(() => expect(dashboard).toHaveBeenCalled());
+    expect(nav.queryByRole("link", { name: "Remuneração" })).not.toBeInTheDocument();
+    expect(nav.queryByRole("link", { name: "Despesas" })).not.toBeInTheDocument();
+    expect(document.querySelector("[id^='project-tab-alert-']")).toBeNull();
   });
 
-  it("sem permissão de aprovar, Remuneração e Despesas não alertam", async () => {
+  it("Exportações com falha alertam no Painel Geral", async () => {
     const nav = renderAt("/app/projects/10/finance", user([...everything, "export-jobs:read"]));
-    // Exportações com falha alertam no Painel Geral: a consulta já respondeu.
     await waitFor(() => expect(nav.getByRole("link", { name: "Exportações" })).toHaveAttribute("aria-describedby"));
-    expect(nav.getByRole("link", { name: "Remuneração" })).not.toHaveAttribute("aria-describedby");
-    expect(nav.getByRole("link", { name: "Despesas" })).not.toHaveAttribute("aria-describedby");
-    expect(nav.getByRole("link", { name: "Remuneração" }).textContent).toBe("Remuneração");
-    expect(nav.getByRole("link", { name: "Despesas" }).textContent).toBe("Despesas");
   });
 
   it("mostra a quantidade ao lado do ⚠ na aba, sem mudar o nome acessível", async () => {
@@ -222,17 +219,14 @@ describe("Exibição dos alertas nas telas da sub-aba ativa", () => {
     const nav = renderAt("/app/projects/10/summary", user(everything));
     await waitFor(() => expect(dashboard).toHaveBeenCalledTimes(1));
     await userEvent.click(nav.getByRole("link", { name: "Dashboard" }));
-    await userEvent.click(nav.getByRole("link", { name: "Unidades" }));
-    await userEvent.click(nav.getByRole("link", { name: "Remuneração" }));
-    expect(nav.getByRole("link", { name: "Remuneração" })).toHaveAttribute("aria-current", "page");
+    await userEvent.click(nav.getByRole("link", { name: "Resumo" }));
+    expect(nav.getByRole("link", { name: "Resumo" })).toHaveAttribute("aria-current", "page");
     expect(dashboard).toHaveBeenCalledTimes(1);
     expect(dashboard).toHaveBeenCalledWith(10);
   });
 
   it("sem projects:read não consulta o dashboard e não mostra alerta", () => {
-    const nav = renderAt("/app/projects/10/finance", user(["payments:read", "expenses:read", "payments:approve", "expenses:approve"]));
-    expect(nav.getByRole("link", { name: "Remuneração" })).not.toHaveAttribute("aria-describedby");
-    expect(nav.getByRole("link", { name: "Despesas" })).not.toHaveAttribute("aria-describedby");
+    renderAt("/app/projects/10/finance", user(["payments:read", "expenses:read", "payments:approve", "expenses:approve"]));
     expect(document.querySelector("[id^='project-tab-alert-']")).toBeNull();
     expect(dashboard).not.toHaveBeenCalled();
   });
