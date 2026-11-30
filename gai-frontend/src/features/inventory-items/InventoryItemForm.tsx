@@ -15,6 +15,7 @@ export function InventoryItemForm({ initial, busy, onSubmit }: { initial?: Inven
       external_item_id: initial?.external_item_id ?? '',
       sequence: initial?.sequence ?? '',
       old_plate: initial?.old_plate ?? '',
+      old_plate_2: initial?.old_plate_2 ?? '',
       new_plate: initial?.new_plate ?? '',
       unit_text: initial?.unit_text ?? '',
       address_text: initial?.address_text ?? '',
@@ -39,6 +40,7 @@ export function InventoryItemForm({ initial, busy, onSubmit }: { initial?: Inven
         <FormField label="ID externo"><Input {...form.register('external_item_id')} /></FormField>
         <FormField label="Sequência"><Input {...form.register('sequence')} /></FormField>
         <FormField label="Placa antiga"><Input {...form.register('old_plate')} /></FormField>
+        <FormField label="Placa antiga 2"><Input {...form.register('old_plate_2')} /></FormField>
         <FormField label="Placa nova"><Input {...form.register('new_plate')} /></FormField>
       </div>
       <FormField label="Descrição" error={form.formState.errors.description?.message}>

@@ -136,3 +136,11 @@ export class UpdateInventoryAccountingItemDto {
   @IsObject()
   metadata?: JsonRecord | null;
 }
+
+export class LinkInventoryItemDto {
+  @ApiProperty({ type: 'integer', format: 'int64' })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  inventory_item_id!: number;
+}

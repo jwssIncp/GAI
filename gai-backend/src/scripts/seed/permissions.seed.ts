@@ -289,6 +289,14 @@ export const PERMISSION_SEEDS: Array<{
     description: 'Reativar itens inventariados da organização',
   },
   {
+    key: 'inventory-items:history',
+    resource: 'inventory-items',
+    action: 'history',
+    scope: PermissionScope.ORGANIZATION,
+    description:
+      'Consultar o histórico de alterações dos itens inventariados (quem mudou, o quê e quando)',
+  },
+  {
     key: 'inventory-item-images:create',
     resource: 'inventory-item-images',
     action: 'create',
@@ -364,6 +372,14 @@ export const PERMISSION_SEEDS: Array<{
     action: 'import',
     scope: PermissionScope.ORGANIZATION,
     description: 'Importar planilhas da base contábil da organização',
+  },
+  {
+    key: 'inventory-accounting-items:link',
+    resource: 'inventory-accounting-items',
+    action: 'link',
+    scope: PermissionScope.ORGANIZATION,
+    description:
+      'Vincular manualmente um bem contábil a um item inventariado (1 para 1)',
   },
   {
     key: 'inventory-accounting-items:export-errors',

@@ -46,7 +46,10 @@ export class TypeOrmInventoryItemRepository implements InventoryItemRepository {
       qb.andWhere('item.status = :status', { status: params.status });
     }
     if (params.oldPlate) {
-      qb.andWhere('item.oldPlate = :oldPlate', { oldPlate: params.oldPlate });
+      // Placa antiga procura nas duas (modelo 1 e 2).
+      qb.andWhere('(item.oldPlate = :oldPlate OR item.oldPlate2 = :oldPlate)', {
+        oldPlate: params.oldPlate,
+      });
     }
     if (params.newPlate) {
       qb.andWhere('item.newPlate = :newPlate', { newPlate: params.newPlate });
@@ -58,7 +61,7 @@ export class TypeOrmInventoryItemRepository implements InventoryItemRepository {
     }
     if (params.search) {
       qb.andWhere(
-        '(LOWER(item.description) LIKE :term OR LOWER(item.oldPlate) LIKE :term OR LOWER(item.newPlate) LIKE :term OR LOWER(item.brand) LIKE :term OR LOWER(item.model) LIKE :term OR LOWER(item.serialNumber) LIKE :term)',
+        '(LOWER(item.description) LIKE :term OR LOWER(item.oldPlate) LIKE :term OR LOWER(item.oldPlate2) LIKE :term OR LOWER(item.newPlate) LIKE :term OR LOWER(item.unitText) LIKE :term OR LOWER(item.addressText) LIKE :term OR LOWER(item.locationText) LIKE :term OR LOWER(item.brand) LIKE :term OR LOWER(item.model) LIKE :term OR LOWER(item.serialNumber) LIKE :term)',
         { term: `%${params.search.toLowerCase()}%` },
       );
     }
@@ -113,6 +116,7 @@ export class TypeOrmInventoryItemRepository implements InventoryItemRepository {
       externalItemId: props.externalItemId,
       sequence: props.sequence,
       oldPlate: props.oldPlate,
+      oldPlate2: props.oldPlate2,
       newPlate: props.newPlate,
       unitText: props.unitText,
       addressText: props.addressText,
@@ -149,6 +153,7 @@ export class TypeOrmInventoryItemRepository implements InventoryItemRepository {
       externalItemId: entity.externalItemId,
       sequence: entity.sequence,
       oldPlate: entity.oldPlate,
+      oldPlate2: entity.oldPlate2 ?? null,
       newPlate: entity.newPlate,
       unitText: entity.unitText,
       addressText: entity.addressText,

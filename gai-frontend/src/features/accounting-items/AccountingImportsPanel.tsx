@@ -1,5 +1,6 @@
 import { AlertTriangle, Eye, FileSpreadsheet } from 'lucide-react';
 import { useState } from 'react';
+import { accountingImportsApi } from '@/api/endpoints';
 import { normalizePage } from '@/api/pagination';
 import { FileUpload } from '@/components/base/Inputs';
 import { DataTable, type Column } from '@/components/base/DataTable';
@@ -61,7 +62,10 @@ export function AccountingImportsPanel({ projectId }: { projectId: number }) {
           <p className="text-sm text-muted-foreground">Histórico de arquivos XLSX processados.</p>
         </div>
         <PermissionGate permissions={['inventory-accounting-items:import']}>
-          <Button type="button" onClick={() => setImportOpen(true)}><FileSpreadsheet size={17} /> Importar XLSX</Button>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" onClick={() => void accountingImportsApi.downloadTemplate(projectId)}>Baixar modelo</Button>
+            <Button type="button" onClick={() => setImportOpen(true)}><FileSpreadsheet size={17} /> Importar XLSX</Button>
+          </div>
         </PermissionGate>
       </div>
       {imports.isLoading ? <LoadingState label="Carregando importações" /> : imports.isError ? <ErrorState message={(imports.error as Error).message} onRetry={() => imports.refetch()} /> : data?.items.length ? (

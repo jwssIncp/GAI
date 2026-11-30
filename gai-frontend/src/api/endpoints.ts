@@ -105,6 +105,9 @@ import type {
   InventorySessionStatus,
   PlateHistoryEntry,
   ReconciliationStatus,
+  PlateReport,
+  CatalogAsset,
+  InventoryItemHistoryEntry,
 } from '@/types/api';
 
 export const authApi = {
@@ -342,6 +345,10 @@ export const inventoryItemsApi = {
     api.post<InventoryItem>(`/projects/${projectId}/inventory-items/${id}/deactivate`).then((r) => r.data),
   reactivate: (projectId: number, id: number) =>
     api.post<InventoryItem>(`/projects/${projectId}/inventory-items/${id}/reactivate`).then((r) => r.data),
+  history: (projectId: number, id: number, params: { page?: number; page_size?: number } = {}) =>
+    api.get<PaginatedItems<InventoryItemHistoryEntry>>(`/projects/${projectId}/inventory-items/${id}/history`, { params }).then((r) => r.data),
+  plateReport: (projectId: number, params: { from?: number; to?: number } = {}) =>
+    api.get<PlateReport>(`/projects/${projectId}/inventory-items/plate-report`, { params }).then((r) => r.data),
   listGlobal: (params: PageParams & { project_id?: number; old_plate?: string; new_plate?: string; description?: string }) =>
     api.get<PaginatedItems<InventoryItem>>('/inventory-items', { params }).then((r) => r.data),
   getGlobal: (id: number) => api.get<InventoryItem>(`/inventory-items/${id}`).then((r) => r.data),
@@ -369,6 +376,10 @@ export const accountingItemsApi = {
     api.get<InventoryAccountingItem>(`/projects/${projectId}/inventory-accounting-items/${id}`).then((r) => r.data),
   update: (projectId: number, id: number, payload: InventoryAccountingItemInput) =>
     api.patch<InventoryAccountingItem>(`/projects/${projectId}/inventory-accounting-items/${id}`, payload).then((r) => r.data),
+  link: (projectId: number, id: number, inventoryItemId: number) =>
+    api.post<InventoryAccountingItem>(`/projects/${projectId}/inventory-accounting-items/${id}/link`, { inventory_item_id: inventoryItemId }).then((r) => r.data),
+  unlink: (projectId: number, id: number) =>
+    api.post<InventoryAccountingItem>(`/projects/${projectId}/inventory-accounting-items/${id}/unlink`).then((r) => r.data),
   deactivate: (projectId: number, id: number) =>
     api.post<InventoryAccountingItem>(`/projects/${projectId}/inventory-accounting-items/${id}/deactivate`).then((r) => r.data),
   reactivate: (projectId: number, id: number) =>
@@ -378,6 +389,16 @@ export const accountingItemsApi = {
 };
 
 export const accountingImportsApi = {
+  /** Baixa o modelo de planilha da base contábil. */
+  downloadTemplate: async (projectId: number) => {
+    const r = await api.get<Blob>(`/projects/${projectId}/accounting-imports/template`, { responseType: 'blob' });
+    const url = URL.createObjectURL(r.data);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'modelo-base-contabil.xlsx';
+    link.click();
+    URL.revokeObjectURL(url);
+  },
   importFile: (projectId: number, file: File) => {
     const form = new FormData();
     form.append('file', file);
@@ -581,4 +602,15 @@ export const expenseAccountabilitiesApi = {
     api.get<PaginatedItems<ExpenseInstallment>>(`/projects/${projectId}/expenses/${expenseId}/installments`, { params }).then((r) => r.data),
   generateInstallments: (projectId: number, expenseId: number, payload: { count: number; first_due_date: string; origin?: string }) =>
     api.post<ExpenseInstallment[]>(`/projects/${projectId}/expenses/${expenseId}/installments/generate`, payload).then((r) => r.data),
+};
+
+export const catalogAssetsApi = {
+  list: (params: PageParams & { search?: string; status?: string; category?: string }) =>
+    api.get<PaginatedItems<CatalogAsset>>('/catalog-assets', { params }).then((r) => r.data),
+  create: (payload: { organization_id: number; description: string; category?: string | null }) =>
+    api.post<CatalogAsset>('/catalog-assets', payload).then((r) => r.data),
+  update: (id: number, payload: { description?: string; category?: string | null }) =>
+    api.patch<CatalogAsset>(`/catalog-assets/${id}`, payload).then((r) => r.data),
+  deactivate: (id: number) => api.post<CatalogAsset>(`/catalog-assets/${id}/deactivate`).then((r) => r.data),
+  reactivate: (id: number) => api.post<CatalogAsset>(`/catalog-assets/${id}/reactivate`).then((r) => r.data),
 };

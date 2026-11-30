@@ -41,6 +41,10 @@ import {
   InventoryItemListResponseDto,
   InventoryItemResponseDto,
 } from '../application/dto/inventory-item-response.dto';
+import { ItemHistoryQueryDto } from '../application/dto/item-history-query.dto';
+import { GetInventoryItemHistoryUseCase } from '../application/use-cases/get-inventory-item-history.use-case';
+import { PlateReportQueryDto } from '../application/dto/plate-report-query.dto';
+import { GetPlateReportUseCase } from '../application/use-cases/get-plate-report.use-case';
 import { ListInventoryItemsQueryDto } from '../application/dto/list-inventory-items-query.dto';
 import { InventoryItemActorContext } from '../application/services/inventory-item-scope.service';
 import { CreateInventoryItemUseCase } from '../application/use-cases/create-inventory-item.use-case';
@@ -64,6 +68,8 @@ export class InventoryItemsController {
     private readonly getInventoryItem: GetInventoryItemUseCase,
     private readonly updateInventoryItem: UpdateInventoryItemUseCase,
     private readonly updateInventoryItemStatus: UpdateInventoryItemStatusUseCase,
+    private readonly plateReport: GetPlateReportUseCase,
+    private readonly itemHistory: GetInventoryItemHistoryUseCase,
   ) {}
 
   @Post('projects/:projectId/inventory-items')
@@ -101,6 +107,24 @@ export class InventoryItemsController {
     return this.listInventoryItems.execute(query, this.toActor(req), projectId);
   }
 
+  @Get('projects/:projectId/inventory-items/plate-report')
+  @RequirePermissions('inventory-items:read')
+  @ApiOperation({
+    summary:
+      'Pendências de placa: furos, placas repetidas e última placa por técnico',
+  })
+  @ApiParam({ name: 'projectId', type: 'integer', format: 'int64' })
+  @ApiUnauthorizedResponse()
+  @ApiForbiddenResponse()
+  @ApiNotFoundResponse()
+  getPlateReport(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Query() query: PlateReportQueryDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.plateReport.execute(projectId, query, this.toActor(req));
+  }
+
   @Get('projects/:projectId/inventory-items/:id')
   @RequirePermissions('inventory-items:read')
   @ApiOperation({ summary: 'Consultar inventory item do project' })
@@ -116,6 +140,29 @@ export class InventoryItemsController {
     @Req() req: AuthenticatedRequest,
   ) {
     return this.getInventoryItem.execute(id, this.toActor(req), projectId);
+  }
+
+  @Get('projects/:projectId/inventory-items/:id/history')
+  @RequirePermissions('inventory-items:read', 'inventory-items:history')
+  @ApiOperation({ summary: 'Histórico de alterações do item (auditoria)' })
+  @ApiParam({ name: 'projectId', type: 'integer', format: 'int64' })
+  @ApiParam({ name: 'id', type: 'integer', format: 'int64' })
+  @ApiUnauthorizedResponse()
+  @ApiForbiddenResponse()
+  @ApiNotFoundResponse()
+  getHistory(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Param('id', ParseIntPipe) id: number,
+    @Query() query: ItemHistoryQueryDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.itemHistory.execute(
+      projectId,
+      id,
+      this.toActor(req),
+      query.page,
+      query.page_size,
+    );
   }
 
   @Patch('projects/:projectId/inventory-items/:id')

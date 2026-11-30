@@ -1,4 +1,5 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
+import { normalizeCatalogDescription } from '../../domain/normalize-catalog-description';
 import { UserRole } from '../../../auth/domain/enums/user.enums';
 
 export interface CatalogAssetActorContext {
@@ -68,12 +69,7 @@ export class CatalogAssetScopeService {
   }
 
   normalizeDescription(value: string): string {
-    return value
-      .trim()
-      .replace(/\s+/g, ' ')
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase();
+    return normalizeCatalogDescription(value);
   }
 
   private forbidden(): ForbiddenException {

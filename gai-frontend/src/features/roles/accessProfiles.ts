@@ -24,7 +24,7 @@ const resources: Record<string, string> = {
 };
 const actions: Record<string, string> = {
   read: 'Consultar', write: 'Criar e atualizar', create: 'Criar', update: 'Atualizar', edit: 'Editar',
-  activate: 'Ativar', deactivate: 'Desativar', reactivate: 'Reativar', delete: 'Excluir',
+  activate: 'Ativar', deactivate: 'Desativar', reactivate: 'Reativar', history: 'Histórico de alterações', delete: 'Excluir',
   approve: 'Aprovar', reject: 'Rejeitar', cancel: 'Cancelar', archive: 'Arquivar', finish: 'Finalizar',
   pause: 'Pausar', resume: 'Retomar', block: 'Bloquear', unblock: 'Desbloquear',
   assign: 'Vincular', remove: 'Remover vínculo', import: 'Importar', export: 'Exportar', 'export-errors': 'Consultar erros da importação',

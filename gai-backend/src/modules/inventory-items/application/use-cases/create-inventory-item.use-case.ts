@@ -61,6 +61,7 @@ export class CreateInventoryItemUseCase {
         externalItemId: this.scope.cleanText(dto.external_item_id) ?? null,
         sequence: this.scope.cleanText(dto.sequence) ?? null,
         oldPlate: this.scope.normalizePlate(dto.old_plate) ?? null,
+        oldPlate2: this.scope.normalizePlate(dto.old_plate_2) ?? null,
         newPlate: this.scope.normalizePlate(dto.new_plate) ?? null,
         unitText: this.scope.cleanText(dto.unit_text) ?? null,
         addressText: this.scope.cleanText(dto.address_text) ?? null,

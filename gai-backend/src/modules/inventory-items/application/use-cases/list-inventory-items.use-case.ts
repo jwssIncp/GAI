@@ -1,4 +1,8 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { DataSource, In } from 'typeorm';
+import { normalizeCatalogDescription } from '../../../catalog-assets/domain/normalize-catalog-description';
+import { CatalogAssetStatus } from '../../../catalog-assets/domain/enums/catalog-asset-status.enum';
+import { CatalogAssetEntity } from '../../../catalog-assets/infrastructure/persistence/catalog-asset.entity';
 import {
   PROJECT_REPOSITORY,
   type ProjectRepository,
@@ -25,6 +29,7 @@ export class ListInventoryItemsUseCase {
     @Inject(PROJECT_REPOSITORY)
     private readonly projects: ProjectRepository,
     private readonly scope: InventoryItemScopeService,
+    private readonly db: DataSource,
   ) {}
 
   async execute(
@@ -64,12 +69,52 @@ export class ListInventoryItemsUseCase {
       search: query.search,
     });
 
+    const responses = items.map((item) =>
+      InventoryItemResponseDto.fromDomain(item),
+    );
+    if (projectId !== undefined && organizationId !== undefined)
+      await this.markCatalog(organizationId, responses);
     return {
-      items: items.map((item) => InventoryItemResponseDto.fromDomain(item)),
+      items: responses,
       page,
       page_size: pageSize,
       total_items: total,
       total_pages: total === 0 ? 0 : Math.ceil(total / pageSize),
     };
+  }
+
+  /**
+   * Marca se a descrição do item está no catálogo ativo da organização. Fica
+   * nulo quando a organização não tem catálogo, para não acusar todos os itens.
+   */
+  private async markCatalog(
+    organizationId: number,
+    items: InventoryItemResponseDto[],
+  ): Promise<void> {
+    const repo = this.db.getRepository(CatalogAssetEntity);
+    const active = { organizationId, status: CatalogAssetStatus.ACTIVE };
+    if (!(await repo.exists({ where: active }))) return;
+    const wanted = [
+      ...new Set(
+        items
+          .map((item) => item.description)
+          .filter((d): d is string => !!d)
+          .map(normalizeCatalogDescription),
+      ),
+    ];
+    const found = new Set(
+      wanted.length
+        ? (
+            await repo.find({
+              where: { ...active, descriptionNormalized: In(wanted) },
+              select: { descriptionNormalized: true },
+            })
+          ).map((row) => row.descriptionNormalized)
+        : [],
+    );
+    for (const item of items)
+      item.in_catalog = item.description
+        ? found.has(normalizeCatalogDescription(item.description))
+        : false;
   }
 }

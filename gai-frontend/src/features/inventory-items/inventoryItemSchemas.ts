@@ -16,6 +16,7 @@ export const inventoryItemFormSchema = z.object({
   external_item_id: optionalText,
   sequence: optionalText,
   old_plate: optionalText,
+  old_plate_2: optionalText,
   new_plate: optionalText,
   unit_text: optionalText,
   address_text: optionalText,

@@ -3,6 +3,9 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from '../auth/auth.module';
 import { ProjectsModule } from '../projects/projects.module';
 import { InventoryItemScopeService } from './application/services/inventory-item-scope.service';
+import { PlateReportService } from './application/services/plate-report.service';
+import { GetPlateReportUseCase } from './application/use-cases/get-plate-report.use-case';
+import { GetInventoryItemHistoryUseCase } from './application/use-cases/get-inventory-item-history.use-case';
 import { CreateInventoryItemUseCase } from './application/use-cases/create-inventory-item.use-case';
 import { GetInventoryItemUseCase } from './application/use-cases/get-inventory-item.use-case';
 import { ListInventoryItemsUseCase } from './application/use-cases/list-inventory-items.use-case';
@@ -29,6 +32,9 @@ import { InventoryItemsController } from './presentation/inventory-items.control
   controllers: [InventoryItemsController],
   providers: [
     InventoryItemScopeService,
+    PlateReportService,
+    GetPlateReportUseCase,
+    GetInventoryItemHistoryUseCase,
     InventoryItemSyncSubscriber,
     CreateInventoryItemUseCase,
     ListInventoryItemsUseCase,
@@ -43,6 +49,7 @@ import { InventoryItemsController } from './presentation/inventory-items.control
   exports: [
     INVENTORY_ITEM_REPOSITORY,
     InventoryItemScopeService,
+    PlateReportService,
     TypeOrmModule,
   ],
 })

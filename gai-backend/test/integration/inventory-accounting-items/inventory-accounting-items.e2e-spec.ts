@@ -253,4 +253,141 @@ describe('Inventory Accounting Items (e2e)', () => {
       .send({ description: 'Cadeira', expected_updated_at: r1.updated_at })
       .expect(200);
   });
+
+  it('baixa o modelo de planilha que a própria importação aceita', async () => {
+    const project = await createProject('Modelo contabil');
+    const response = await request(app.getHttpServer())
+      .get(`/api/v1/projects/${project.id}/accounting-imports/template`)
+      .set('Authorization', `Bearer ${orgAdminToken}`)
+      .buffer(true)
+      .parse((res, cb) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (c: Buffer) => chunks.push(c));
+        res.on('end', () => cb(null, Buffer.concat(chunks)));
+      })
+      .expect(200);
+    expect(response.headers['content-type']).toContain('spreadsheetml');
+    const imported = await request(app.getHttpServer())
+      .post(`/api/v1/projects/${project.id}/accounting-imports`)
+      .set('Authorization', `Bearer ${orgAdminToken}`)
+      .attach('file', response.body as Buffer, 'modelo.xlsx')
+      .expect(201);
+    expect(
+      (imported.body as AccountingImportBatchResponseBody).success_rows,
+    ).toBe(1);
+    const items = (
+      await request(app.getHttpServer())
+        .get(
+          `/api/v1/projects/${project.id}/inventory-accounting-items?plate=000123`,
+        )
+        .set('Authorization', `Bearer ${orgAdminToken}`)
+        .expect(200)
+    ).body as AccountingItemListResponseBody;
+    expect(items.items[0]).toMatchObject({
+      description: 'Cadeira giratória',
+      acquisition_value: expect.stringMatching(/^1250/),
+    });
+  });
+
+  it('vínculo manual 1 para 1 com item inventariado, com auditoria e desfazer', async () => {
+    const project = await createProject('Vinculo manual');
+    const server = app.getHttpServer();
+    const auth = { Authorization: `Bearer ${orgAdminToken}` };
+    const base = `/api/v1/projects/${project.id}`;
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.json_to_sheet([
+        { placa: 'C1', descricao_01: 'Mesa' },
+        { placa: 'C2', descricao_01: 'Cadeira' },
+      ]),
+      'Base',
+    );
+    await request(server)
+      .post(`${base}/accounting-imports`)
+      .set(auth)
+      .attach(
+        'file',
+        XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer,
+        'base.xlsx',
+      )
+      .expect(201);
+    const accounting = (
+      (
+        await request(server)
+          .get(`${base}/inventory-accounting-items`)
+          .set(auth)
+          .expect(200)
+      ).body as { items: { id: number; plate: string }[] }
+    ).items;
+    const c1 = accounting.find((i) => i.plate === 'C1')!.id;
+    const c2 = accounting.find((i) => i.plate === 'C2')!.id;
+    const physical = (
+      await request(server)
+        .post(`${base}/inventory-items`)
+        .set(auth)
+        .send({
+          description: 'Mesa nova',
+          new_plate: '9001',
+          location_text: 'Sala 2',
+        })
+        .expect(201)
+    ).body as { id: number };
+    const noPlate = (
+      await request(server)
+        .post(`${base}/inventory-items`)
+        .set(auth)
+        .send({ description: 'Sem placa' })
+        .expect(201)
+    ).body as { id: number };
+
+    const linked = (
+      await request(server)
+        .post(`${base}/inventory-accounting-items/${c1}/link`)
+        .set(auth)
+        .send({ inventory_item_id: physical.id })
+        .expect(200)
+    ).body as {
+      new_inventory_plate: string;
+      inventory_description: string;
+      inventory_location: string;
+    };
+    expect(linked).toMatchObject({
+      new_inventory_plate: '9001',
+      inventory_description: 'Mesa nova',
+      inventory_location: 'Sala 2',
+    });
+    // 1 para 1: o mesmo item físico não vai para outro bem contábil.
+    const taken = await request(server)
+      .post(`${base}/inventory-accounting-items/${c2}/link`)
+      .set(auth)
+      .send({ inventory_item_id: physical.id })
+      .expect(409);
+    expect((taken.body as { code: string }).code).toBe(
+      'INVENTORY_ITEM_ALREADY_LINKED',
+    );
+    await request(server)
+      .post(`${base}/inventory-accounting-items/${c2}/link`)
+      .set(auth)
+      .send({ inventory_item_id: noPlate.id })
+      .expect(409);
+    await request(server)
+      .post(`${base}/inventory-accounting-items/${c2}/link`)
+      .set(auth)
+      .send({ inventory_item_id: 999999 })
+      .expect(404);
+
+    const unlinked = (
+      await request(server)
+        .post(`${base}/inventory-accounting-items/${c1}/unlink`)
+        .set(auth)
+        .expect(200)
+    ).body as { new_inventory_plate: string | null };
+    expect(unlinked.new_inventory_plate).toBeNull();
+    await request(server)
+      .post(`${base}/inventory-accounting-items/${c2}/link`)
+      .set(auth)
+      .send({ inventory_item_id: physical.id })
+      .expect(200);
+  });
 });

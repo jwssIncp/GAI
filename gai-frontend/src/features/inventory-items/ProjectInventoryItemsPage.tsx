@@ -28,7 +28,7 @@ import { ValuationBatchPanel,type BatchSelectionState } from './ValuationBatchPa
 import { useProjectLabel } from '@/features/projects/useProjectLabel';
 
 /** Colunas que o usuário pode ocultar ("Colunas ▾"); a escolha fica salva neste navegador. */
-const OPTIONAL_COLUMNS = ['Sequência', 'Placa antiga', 'Placa nova', 'Marca', 'Modelo', 'Localização', 'Fonte de consulta', 'Valor novo', 'Valor usado', 'Atualizado em'];
+const OPTIONAL_COLUMNS = ['Sequência', 'Placa antiga', 'Placa antiga 2', 'Placa nova', 'Marca', 'Modelo', 'Localização', 'Fonte de consulta', 'Valor novo', 'Valor usado', 'Atualizado em'];
 const COLUMNS_STORAGE_KEY = 'gai.inventory-items.hidden-columns';
 function loadHiddenColumns(): string[] {
   try {
@@ -131,8 +131,9 @@ function InventoryItemsWorkspace({projectId}:{projectId:number}) {
     ...(hasPermission('asset-valuations:batch-create')&&hasPermission('asset-valuations:create')&&hasPermission('asset-valuations:read')?[{header:'Selecionar',cell:(item:InventoryItem)=><input type="checkbox" aria-label={`Selecionar item ${item.id}`} checked={selection.ids.includes(item.id)} onChange={()=>{const ids=selection.ids.includes(item.id)?selection.ids.filter(id=>id!==item.id):[...selection.ids,item.id];setSelection({ids,contract:{kind:'ids',ids}});}}/>}]:[]),
     { header: 'Sequência', cell: (item) => item.sequence ?? '-' },
     { header: 'Placa antiga', cell: (item) => item.old_plate ?? '-' },
+    { header: 'Placa antiga 2', cell: (item) => item.old_plate_2 ?? '-' },
     { header: 'Placa nova', cell: (item) => item.new_plate ?? '-' },
-    { header: 'Descrição', cell: (item) => <div className="font-medium">{item.description ?? '-'}<div className="text-xs text-muted-foreground">{item.external_item_id ?? `#${item.id}`}</div></div> },
+    { header: 'Descrição', cell: (item) => <div className="font-medium">{item.description ?? '-'}{item.in_catalog === false ? <span className="ml-2 rounded border border-amber-500/60 px-1.5 py-0.5 text-[11px] font-normal text-amber-700 dark:text-amber-300" title="A descrição não está no Catálogo de bens da organização.">Fora do catálogo</span> : null}<div className="text-xs text-muted-foreground">{item.external_item_id ?? `#${item.id}`}</div></div> },
     { header: 'Marca', cell: (item) => item.brand ?? '-' },
     { header: 'Modelo', cell: (item) => item.model ?? '-' },
     { header: 'Localização', cell: (item) => item.location_text ?? item.unit_text ?? '-' },

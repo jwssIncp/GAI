@@ -79,6 +79,7 @@ export class UpdateInventoryItemUseCase {
         externalItemId: this.scope.cleanText(dto.external_item_id),
         sequence: this.scope.cleanText(dto.sequence),
         oldPlate: this.scope.normalizePlate(dto.old_plate),
+        oldPlate2: this.scope.normalizePlate(dto.old_plate_2),
         newPlate: this.scope.normalizePlate(dto.new_plate),
         unitText: this.scope.cleanText(dto.unit_text),
         addressText: this.scope.cleanText(dto.address_text),

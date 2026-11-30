@@ -7,6 +7,7 @@ import { InventoryItemImagesGallery } from '@/features/inventory-item-images/Inv
 import { formatDateTime, formatMoney } from '@/utils/format';
 import { useProjectInventoryItem } from './inventoryItemsQueries';
 import { ItemEvidencePanels } from './ItemEvidencePanels';
+import { ItemHistoryPanel } from './ItemHistoryPanel';
 
 export function InventoryItemDetailDrawer({ projectId, id, open, onOpenChange }: { projectId: number; id?: number; open: boolean; onOpenChange: (open: boolean) => void }) {
   const query = useProjectInventoryItem(projectId, open ? id : undefined);
@@ -27,6 +28,7 @@ export function InventoryItemDetailDrawer({ projectId, id, open, onOpenChange }:
           </section>
           <div className="grid gap-3 md:grid-cols-2">
             <MetricCard label="Placa mestre anterior" value={item.old_plate ?? '-'} />
+            <MetricCard label="Placa antiga 2" value={item.old_plate_2 ?? '-'} />
             <MetricCard label="Placa mestre atual" value={item.new_plate ?? '-'} />
             <MetricCard label="Valor usado" value={formatMoney(item.used_value)} />
             <MetricCard label="Valor novo" value={formatMoney(item.new_value)} />
@@ -46,6 +48,7 @@ export function InventoryItemDetailDrawer({ projectId, id, open, onOpenChange }:
             <InventoryItemImagesGallery projectId={projectId} itemId={item.id} />
           </PermissionGate>
           <ItemEvidencePanels projectId={projectId} itemId={item.id} />
+          <PermissionGate permissions={['inventory-items:history']}><ItemHistoryPanel projectId={projectId} itemId={item.id} /></PermissionGate>
           <section className="rounded-lg border bg-muted/30 p-4 text-muted-foreground">
             Área preparada para pendências relacionadas ao item. A implementação profunda fica para a rodada do módulo de pendências.
           </section>

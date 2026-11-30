@@ -262,4 +262,165 @@ describe('Inventory Items (e2e)', () => {
       .send({ description: 'Outra' })
       .expect(409);
   });
+
+  it('placa antiga 2: grava, filtra pela placa antiga e entra na busca', async () => {
+    const project = await createProject('Placa antiga 2');
+    const server = app.getHttpServer();
+    const auth = { Authorization: `Bearer ${orgAdminToken}` };
+    const base = `/api/v1/projects/${project.id}/inventory-items`;
+    const created = (
+      await request(server)
+        .post(base)
+        .set(auth)
+        .send({
+          description: 'Arquivo',
+          old_plate: 'a-1',
+          old_plate_2: 'b 2',
+          unit_text: 'Filial Norte',
+        })
+        .expect(201)
+    ).body as { id: number; old_plate_2: string | null };
+    expect(created.old_plate_2).toBe('B2');
+    const byOld = (
+      await request(server).get(`${base}?old_plate=b2`).set(auth).expect(200)
+    ).body as InventoryItemListResponseBody;
+    expect(byOld.items.map((i) => i.id)).toEqual([created.id]);
+    const bySearch = (
+      await request(server).get(`${base}?search=norte`).set(auth).expect(200)
+    ).body as InventoryItemListResponseBody;
+    expect(bySearch.items.map((i) => i.id)).toEqual([created.id]);
+    const updated = (
+      await request(server)
+        .patch(`${base}/${created.id}`)
+        .set(auth)
+        .send({ old_plate_2: null })
+        .expect(200)
+    ).body as { old_plate_2: string | null };
+    expect(updated.old_plate_2).toBeNull();
+  });
+
+  it('pendências de placa na web: furos, repetidas (antigas juntas) e última placa por técnico', async () => {
+    const project = await createProject('Pendencias de placa web');
+    const server = app.getHttpServer();
+    const auth = { Authorization: `Bearer ${orgAdminToken}` };
+    const base = `/api/v1/projects/${project.id}/inventory-items`;
+    for (const body of [
+      { description: 'A', new_plate: '10', old_plate: 'X1' },
+      { description: 'B', new_plate: '11', old_plate_2: 'X1' },
+      { description: 'C', new_plate: '11' },
+      { description: 'D', new_plate: '15' },
+    ])
+      await request(server).post(base).set(auth).send(body).expect(201);
+    const report = (
+      await request(server).get(`${base}/plate-report`).set(auth).expect(200)
+    ).body as {
+      totals: { items: number };
+      missing_new_plates: { count: number; ranges: string[] };
+      duplicated_new_plates: { plate: string; items: unknown[] }[];
+      duplicated_old_plates: { plate: string; items: unknown[] }[];
+      last_new_plate_by_technician: {
+        new_plate: string;
+        technician: { name: string | null } | null;
+      }[];
+    };
+    expect(report.totals.items).toBe(4);
+    expect(report.missing_new_plates).toMatchObject({
+      count: 3,
+      ranges: ['12-14'],
+    });
+    expect(report.duplicated_new_plates).toEqual([
+      expect.objectContaining({ plate: '11' }),
+    ]);
+    expect(report.duplicated_old_plates).toEqual([
+      expect.objectContaining({ plate: 'X1' }),
+    ]);
+    expect(report.last_new_plate_by_technician).toHaveLength(1);
+    expect(report.last_new_plate_by_technician[0].new_plate).toBe('15');
+    await request(server)
+      .get(`${base}/plate-report?from=20&to=10`)
+      .set(auth)
+      .expect(400);
+    await request(server).get(`${base}/plate-report`).expect(401);
+  });
+
+  it('histórico de alterações do item: quem mudou, o quê e quando', async () => {
+    const project = await createProject('Historico do item');
+    const server = app.getHttpServer();
+    const auth = { Authorization: `Bearer ${orgAdminToken}` };
+    const base = `/api/v1/projects/${project.id}/inventory-items`;
+    const item = (
+      await request(server)
+        .post(base)
+        .set(auth)
+        .send({ description: 'Mesa' })
+        .expect(201)
+    ).body as { id: number };
+    await request(server)
+      .patch(`${base}/${item.id}`)
+      .set(auth)
+      .send({ description: 'Mesa grande' })
+      .expect(200);
+    const history = (
+      await request(server)
+        .get(`${base}/${item.id}/history`)
+        .set(auth)
+        .expect(200)
+    ).body as {
+      items: {
+        operation: string;
+        changes: Record<string, { before: unknown; after: unknown }>;
+        performed_by_name: string | null;
+      }[];
+      total_items: number;
+    };
+    expect(history.total_items).toBe(2);
+    expect(history.items[0].operation).toBe('update');
+    expect(history.items[0].changes.description).toEqual({
+      before: 'Mesa',
+      after: 'Mesa grande',
+    });
+    expect(history.items[0].performed_by_name).toEqual(expect.any(String));
+    await request(server).get(`${base}/${item.id}/history`).expect(401);
+    await request(server)
+      .get(`/api/v1/projects/${project.id}/inventory-items/999999/history`)
+      .set(auth)
+      .expect(404);
+  });
+
+  it('lista avisa descrição fora do catálogo só quando a organização tem catálogo', async () => {
+    const project = await createProject('Catalogo na lista');
+    const server = app.getHttpServer();
+    const auth = { Authorization: `Bearer ${orgAdminToken}` };
+    const base = `/api/v1/projects/${project.id}/inventory-items`;
+    await request(server)
+      .post(base)
+      .set(auth)
+      .send({ description: 'cadeira  GIRATORIA' })
+      .expect(201);
+    await request(server)
+      .post(base)
+      .set(auth)
+      .send({ description: 'Mesa' })
+      .expect(201);
+    const list = async () =>
+      (
+        (await request(server).get(base).set(auth).expect(200)).body as {
+          items: { description: string; in_catalog?: boolean | null }[];
+        }
+      ).items;
+    const before = await list();
+    // Sem catálogo na organização: nenhum aviso.
+    expect(before.every((i) => i.in_catalog === undefined)).toBe(true);
+
+    await request(server)
+      .post('/api/v1/catalog-assets')
+      .set(auth)
+      .send({ organization_id: 1, description: 'Cadeira giratória' })
+      .expect(201);
+    const after = await list();
+    expect(
+      after.find((i) => i.description === 'cadeira  GIRATORIA')?.in_catalog,
+    ).toBe(true);
+    expect(after.find((i) => i.description === 'Mesa')?.in_catalog).toBe(false);
+  });
 });

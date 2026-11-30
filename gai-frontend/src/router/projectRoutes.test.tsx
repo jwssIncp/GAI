@@ -217,12 +217,12 @@ describe("Production project route tree: persistent navigation", () => {
     expect(await screen.findByRole("heading", { name: "Contábil · 31" })).toBeInTheDocument();
     expect(within(nav).getByRole("link", { name: "Base contábil" })).toHaveAttribute("aria-current", "page");
     keepsBar();
-    // Sub-abas com uma tela só (Kick-off, Pendências - Campo sem checklist, Inventário sem
-    // importações): só o projeto e "Trocar projeto", que volta à lista da sub-aba.
+    // Sub-abas com uma tela só (Kick-off, Pendências - Campo sem checklist): só o projeto e
+    // "Trocar projeto", que volta à lista da sub-aba. Inventário tem sempre Itens e
+    // Pendências de placa.
     for (const [suffix, heading, area] of [
       ["preparation/kickoff", "Preparação", "kickoff"],
       ["summary#inventariantes", "Resumo", "field"],
-      ["inventory-items", "Itens", "inventory"],
     ] as const) {
       await act(() => router.navigate("/app/projects/31/" + suffix));
       expect(await screen.findByRole("heading", { name: heading + " · 31" })).toBeInTheDocument();
@@ -233,6 +233,9 @@ describe("Production project route tree: persistent navigation", () => {
       );
       keepsBar();
     }
+    await act(() => router.navigate("/app/projects/31/inventory-items"));
+    expect(await screen.findByRole("heading", { name: "Itens · 31" })).toBeInTheDocument();
+    keepsBar();
     await act(() => router.navigate(-1));
     expect(await screen.findByRole("heading", { name: "Resumo · 31" })).toBeInTheDocument();
     expect(router.state.location.hash).toBe("#inventariantes");
@@ -284,7 +287,7 @@ describe("Production project route tree: persistent navigation", () => {
       await screen.findByRole("heading", { name: "Itens · 31" }),
     ).toBeInTheDocument();
     const inventory = within(nav).getByRole("group", { name: "Telas de Inventário" });
-    expect(linkNames(inventory)).toEqual(["Itens inventariados", "Importações"]);
+    expect(linkNames(inventory)).toEqual(["Itens inventariados", "Pendências de placa", "Importações"]);
     expect(
       within(inventory).getByRole("link", { name: "Itens inventariados" }),
     ).toHaveAttribute("aria-current", "page");
@@ -313,9 +316,8 @@ describe("Production project route tree: persistent navigation", () => {
     const user = withGrants("inventory-items:read", "payments:read", "expenses:read");
     const router = setup("/app/projects/31/inventory-items", user);
     const nav = bar();
-    // Inventário sem importações: nenhuma lista de telas, só "Trocar projeto".
-    expect(within(nav).queryByRole("group")).not.toBeInTheDocument();
-    expect(linkNames(nav)).toEqual(["Trocar projeto"]);
+    // Inventário sem importações: Itens e Pendências de placa (mesma permissão de leitura).
+    expect(linkNames(within(nav).getByRole("group", { name: "Telas de Inventário" }))).toEqual(["Itens inventariados", "Pendências de placa"]);
     await act(() => router.navigate("/app/projects/31/finance/remuneration"));
     expect(await screen.findByRole("heading", { name: "Remuneração · 31" })).toBeInTheDocument();
     // Painel Geral sem projects:read: Resumo e Dashboard ficam ocultas e Remuneração e Despesas

@@ -12,6 +12,7 @@ const previousTabs: Array<[path: string, permissions: string[]]> = [
   ["preparation/kickoff", ["project-preparation:read"]],
   ["field-coordination", ["field-coordination:read"]],
   ["inventory-items", ["inventory-items:read"]],
+  ["plate-report", ["inventory-items:read"]],
   ["inventory/sessions", ["inventory-sessions:read"]],
   ["accounting-items", ["inventory-accounting-items:read"]],
   ["pending-issues", ["inventory-pending-issues:read"]],

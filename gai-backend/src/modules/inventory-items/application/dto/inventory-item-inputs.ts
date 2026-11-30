@@ -53,6 +53,12 @@ export class InventoryItemFieldsDto {
   @IsOptional()
   @IsString()
   @MaxLength(100)
+  old_plate_2?: string | null;
+
+  @ApiPropertyOptional({ maxLength: 100, nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
   new_plate?: string | null;
 
   @ApiPropertyOptional({ maxLength: 255, nullable: true })

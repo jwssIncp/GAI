@@ -264,6 +264,16 @@ Estas funcionalidades não existem no sistema antigo:
    9. **consulta da auditoria** (histórico de alterações) no detalhe do item;
    10. backup automático diário, se você quiser manter a rotina do sistema antigo.
 
+   **Andamento em 30/11/2026:**
+   - **Feito, item 1:** tela **Pendências de placa** em Inventário. Mostra furos na numeração (com faixa opcional), placas novas repetidas, placas antigas repetidas (modelo 1 e 2 juntas) e a última placa nova por técnico. O relatório agora é um serviço só, usado pelo app e pela web.
+   - **Feito, item 2:** **placa antiga 2** na API, na lista (coluna opcional), no detalhe, no formulário, no filtro de placa antiga (procura nas duas) e na exportação de itens. A busca também procura em unidade, endereço e localização.
+   - **Feito, item 6:** tela **Catálogo de bens** em Administração, para cadastrar, editar, desativar e reativar. A lista de itens marca **"Fora do catálogo"** quando a organização tem catálogo e a descrição não está nele (sem acento e sem diferenciar maiúsculas).
+   - **Feito, item 7:** **vínculo manual** no detalhe do bem contábil. Grava a placa nova, a descrição e a localização do item físico, que são os campos usados pela conciliação. É 1 para 1 (409 se o item físico já está em outro bem), dá para desfazer, tem auditoria e a permissão nova `inventory-accounting-items:link`.
+   - **Feito, item 8:** botão **Baixar modelo** na importação contábil. A planilha tem uma linha de exemplo e uma aba de instruções, e é aceita pela própria importação.
+   - **Feito, item 9:** **histórico de alterações** no detalhe do item (quem, o quê antes e depois, quando), com a permissão nova `inventory-items:history`.
+   - **Permissões novas:** o sync acrescenta as chaves ao catálogo, mas não as dá a nenhum perfil existente. Os administradores precisam marcá-las em Perfis e acessos.
+   - **Pendente:** itens 3, 4, 5 e 10.
+
 ---
 
 ## 7. O que **não** trazer do sistema antigo

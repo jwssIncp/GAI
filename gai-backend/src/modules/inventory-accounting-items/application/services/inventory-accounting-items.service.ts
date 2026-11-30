@@ -7,7 +7,10 @@ import {
 } from '@nestjs/common';
 import { assertExpectedVersion } from '../../../../common/validation/expected-version';
 import { PinoLogger } from 'nestjs-pino';
-import { TypeORMError } from 'typeorm';
+import { DataSource, Not, TypeORMError } from 'typeorm';
+import { InventoryItemStatus } from '../../../inventory-items/domain/enums/inventory-item-status.enum';
+import { InventoryItemEntity } from '../../../inventory-items/infrastructure/persistence/inventory-item.entity';
+import { InventoryAccountingItemEntity } from '../../infrastructure/persistence/inventory-accounting-item.entity';
 import {
   PROJECT_REPOSITORY,
   type ProjectRepository,
@@ -63,6 +66,7 @@ export class InventoryAccountingItemsService {
     private readonly scope: InventoryAccountingItemScopeService,
     private readonly parser: AccountingImportParserService,
     private readonly logger: PinoLogger,
+    private readonly db: DataSource,
   ) {
     this.logger.setContext(InventoryAccountingItemsService.name);
   }
@@ -356,6 +360,107 @@ export class InventoryAccountingItemsService {
       updated += 1;
     }
     return { updated, classification };
+  }
+
+  /**
+   * Vínculo manual 1 para 1 entre o bem contábil e um item inventariado: grava
+   * no contábil a placa nova, a descrição e a localização do item físico, que
+   * são os campos usados pela conciliação. Com `inventoryItemId` nulo, desfaz.
+   */
+  async linkInventoryItem(
+    projectId: number,
+    id: number,
+    inventoryItemId: number | null,
+    actor: InventoryAccountingItemActorContext,
+  ): Promise<InventoryAccountingItemResponseDto> {
+    const item = await this.repository.findById(id);
+    if (!item || item.projectId !== projectId)
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: 'Item contábil não encontrado.',
+      });
+    this.scope.assertCanAccessOrganization(actor, item.organizationId);
+    await this.getAuthorizedProject(projectId, actor, true);
+    if (
+      item.deletedAt ||
+      item.status === InventoryAccountingItemStatus.INACTIVE
+    )
+      throw new ConflictException({
+        code: 'CONFLICT',
+        message: 'Reative o bem contábil antes de vinculá-lo.',
+      });
+    let fields: {
+      newInventoryPlate: string | null;
+      inventoryDescription: string | null;
+      inventoryLocation: string | null;
+    } = {
+      newInventoryPlate: null,
+      inventoryDescription: null,
+      inventoryLocation: null,
+    };
+    if (inventoryItemId !== null) {
+      const physical = await this.db
+        .getRepository(InventoryItemEntity)
+        .findOne({
+          where: {
+            id: inventoryItemId,
+            projectId,
+            organizationId: item.organizationId,
+          },
+        });
+      if (
+        !physical ||
+        physical.deletedAt ||
+        physical.status === InventoryItemStatus.INACTIVE ||
+        physical.status === InventoryItemStatus.REMOVED
+      )
+        throw new NotFoundException({
+          code: 'NOT_FOUND',
+          message:
+            'Item inventariado não encontrado ou desativado neste projeto.',
+        });
+      if (!physical.newPlate)
+        throw new ConflictException({
+          code: 'INVENTORY_ITEM_WITHOUT_PLATE',
+          message:
+            'O item inventariado não tem placa nova; registre a placa antes de vincular.',
+        });
+      const taken = await this.db
+        .getRepository(InventoryAccountingItemEntity)
+        .findOne({
+          where: {
+            projectId,
+            organizationId: item.organizationId,
+            newInventoryPlate: physical.newPlate,
+            id: Not(item.id),
+          },
+        });
+      if (taken)
+        throw new ConflictException({
+          code: 'INVENTORY_ITEM_ALREADY_LINKED',
+          message: `O item inventariado já está vinculado a outro bem contábil (#${taken.id}).`,
+        });
+      fields = {
+        newInventoryPlate: physical.newPlate,
+        inventoryDescription: physical.description,
+        inventoryLocation: physical.locationText,
+      };
+    }
+    const changes = item.updateFields(fields);
+    if (!Object.keys(changes).length)
+      return InventoryAccountingItemResponseDto.fromDomain(item);
+    const saved = await this.repository.saveWithAudit(item, {
+      inventoryAccountingItemId: item.id,
+      organizationId: item.organizationId,
+      projectId: item.projectId,
+      operation: InventoryAccountingItemAuditOperation.UPDATE,
+      performedBy: actor.id,
+      changes: {
+        ...changes,
+        linked_inventory_item_id: { before: null, after: inventoryItemId },
+      },
+    });
+    return InventoryAccountingItemResponseDto.fromDomain(saved);
   }
 
   async changeStatus(
