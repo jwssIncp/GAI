@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsEnum,
+  IsIn,
   IsInt,
   IsObject,
   IsOptional,
@@ -76,15 +77,27 @@ export class CreateInventoryPendingIssueDto {
   metadata?: JsonRecord | null;
 }
 
+/**
+ * Pela edição só se alterna entre aberta e em análise. Resolver, ignorar e
+ * cancelar têm rotas e permissões próprias (e a resolução pode exigir notas).
+ */
+export const EDITABLE_PENDING_ISSUE_STATUSES = [
+  InventoryPendingIssueStatus.OPEN,
+  InventoryPendingIssueStatus.IN_REVIEW,
+] as const;
+
 export class UpdateInventoryPendingIssueDto {
   @ApiPropertyOptional({ enum: InventoryPendingIssueType })
   @IsOptional()
   @IsEnum(InventoryPendingIssueType)
   type?: InventoryPendingIssueType;
 
-  @ApiPropertyOptional({ enum: InventoryPendingIssueStatus })
+  @ApiPropertyOptional({ enum: EDITABLE_PENDING_ISSUE_STATUSES })
   @IsOptional()
-  @IsEnum(InventoryPendingIssueStatus)
+  @IsIn(EDITABLE_PENDING_ISSUE_STATUSES, {
+    message:
+      'Na edição a situação só pode ser aberta ou em análise. Use as ações Resolver, Ignorar ou Cancelar.',
+  })
   status?: InventoryPendingIssueStatus;
 
   @ApiPropertyOptional({ enum: InventoryPendingIssueSeverity })

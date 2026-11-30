@@ -371,6 +371,15 @@ export class AssetTagsService {
   ) {
     const today = civilToday();
     try {
+      // Campos obrigatórios: null explícito é recusado com 400, não 500.
+      if (dto.project_id === null)
+        this.invalid('project_id', 'Informe o projeto.');
+      if (dto.ordered_on === null)
+        this.invalid('ordered_on', 'Informe a data do pedido.');
+      if (dto.supplier_name === null)
+        this.invalid('supplier_name', 'Informe o fornecedor.');
+      if (dto.quantity === null)
+        this.invalid('quantity', 'Informe a quantidade ou a sequência.');
       if (dto.project_id !== undefined) {
         const project = await this.ds
           .getRepository(ProjectEntity)

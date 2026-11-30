@@ -143,6 +143,16 @@ describe('Placas de patrimônio (e2e, etapa 5)', () => {
     ).body.id as number;
     let row = (await list()).items.find((i) => i.id === id)!;
     expect(row.ordered_on).toBe('2026-10-05');
+    // null explícito em campo obrigatório é 400, não erro interno.
+    for (const field of [
+      'ordered_on',
+      'supplier_name',
+      'project_id',
+      'quantity',
+    ])
+      await api('patch', `/asset-tag-orders/${id}`)
+        .send({ [field]: null })
+        .expect(400);
     const changed = (
       await api('patch', `/asset-tag-orders/${id}`)
         .send({ expense_type_override: 'non_reimbursable' })

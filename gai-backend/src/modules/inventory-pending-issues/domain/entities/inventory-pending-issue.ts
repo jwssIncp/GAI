@@ -84,7 +84,8 @@ export class InventoryPendingIssue {
     const changes: Record<string, { before: unknown; after: unknown }> = {};
     for (const [propKey, columnKey] of Object.entries(this.columnMap())) {
       const key = propKey as keyof InventoryPendingIssueProps;
-      if (!(key in fields)) continue;
+      if (!(key in fields) || fields[key as keyof typeof fields] === undefined)
+        continue;
       const next = fields[key as keyof typeof fields];
       const current = this.props[key];
       if (JSON.stringify(current) === JSON.stringify(next)) continue;
@@ -188,6 +189,8 @@ export class InventoryPendingIssue {
       InventoryPendingIssueType.DESCRIPTION_DIVERGENCE,
       InventoryPendingIssueType.LOCATION_DIVERGENCE,
       InventoryPendingIssueType.DUPLICATED_ITEM,
+      // O furo só se encerra com a justificativa (placa perdida, danificada, não aplicada...).
+      InventoryPendingIssueType.PLATE_GAP,
     ].includes(this.props.type);
   }
 

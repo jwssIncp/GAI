@@ -92,7 +92,10 @@ export class InventoryItem {
     const changes: Record<string, { before: unknown; after: unknown }> = {};
     for (const [propKey, columnKey] of Object.entries(this.columnMap())) {
       const key = propKey as keyof InventoryItemProps;
-      if (!(key in fields)) {
+      if (
+        !(key in fields) ||
+        fields[key as keyof typeof fields] === undefined
+      ) {
         continue;
       }
       const next = fields[key as keyof typeof fields];

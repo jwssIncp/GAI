@@ -12,6 +12,8 @@ import {
   loginAsAdmin,
 } from '../test-app.helper';
 import { InventoryItemEntity } from '../../../src/modules/inventory-items/infrastructure/persistence/inventory-item.entity';
+import { InventoryItemAuditLogEntity } from '../../../src/modules/inventory-items/infrastructure/persistence/inventory-item-audit-log.entity';
+import { InventoryItemStatus } from '../../../src/modules/inventory-items/domain/enums/inventory-item-status.enum';
 import {
   AssetValuationEntity,
   InventoryObservationEntity,
@@ -126,6 +128,19 @@ describe('Batch valuations real HTTP, SQL atomicity and source preservation', ()
       await repo.update(permission.id, { key: permission.key });
     }
   });
+  /** Iguala os campos que a avaliação pode mudar, para comparar o restante do cadastro. */
+  const unchangedBesidesValuation = (
+    after: InventoryItemEntity,
+    before: InventoryItemEntity,
+  ) => ({
+    ...after,
+    status: before.status,
+    newValue: before.newValue,
+    usedValue: before.usedValue,
+    syncSeq: before.syncSeq,
+    updatedAt: before.updatedAt,
+    updatedById: before.updatedById,
+  });
   it('keeps individual evaluation in the same history with valid civil dates', async () => {
     const f = await fixture(1);
     const i = f.items[0];
@@ -150,9 +165,36 @@ describe('Batch valuations real HTTP, SQL atomicity and source preservation', ()
       )
     ).body.items as { valuation_date: string }[];
     expect(history[0].valuation_date).toBe('2026-10-27');
-    expect(
-      await ds.getRepository(InventoryItemEntity).findOneByOrFail({ id: i.id }),
-    ).toEqual(i);
+    // A avaliação grava o valor no item e marca como avaliado; o resto do cadastro fica igual.
+    const after = await ds
+      .getRepository(InventoryItemEntity)
+      .findOneByOrFail({ id: i.id });
+    expect(after.status).toBe('evaluated');
+    expect(Number(after.usedValue)).toBe(0);
+    expect(Number(after.syncSeq)).toBeGreaterThan(Number(i.syncSeq));
+    expect(unchangedBesidesValuation(after, i)).toEqual(i);
+  });
+  it('avaliação não apaga situação de problema do item e registra na auditoria do item', async () => {
+    const f = await fixture(1);
+    const i = f.items[0];
+    await ds
+      .getRepository(InventoryItemEntity)
+      .update(i.id, { status: InventoryItemStatus.DIVERGENT });
+    await post(`/projects/${f.p}/inventory-items/${i.id}/valuations`, {
+      source: 'Tabela FIPE',
+      valuation_date: '2026-10-27',
+      new_value: '150.50',
+    }).expect(201);
+    const after = await ds
+      .getRepository(InventoryItemEntity)
+      .findOneByOrFail({ id: i.id });
+    expect(after.status).toBe(InventoryItemStatus.DIVERGENT);
+    expect(Number(after.newValue)).toBe(150.5);
+    const audit = await ds
+      .getRepository(InventoryItemAuditLogEntity)
+      .findOneByOrFail({ inventoryItemId: i.id, operation: 'VALUATION' });
+    expect(audit.changes.new_value.after).toBe('150.50');
+    expect(audit.changes.status).toBeUndefined();
   });
   it('previews without values being saved, then atomically appends one history row per item and preserves sources', async () => {
     const f = await fixture();
@@ -200,12 +242,14 @@ describe('Batch valuations real HTTP, SQL atomicity and source preservation', ()
           v.valuationDate === '2026-10-27',
       ),
     ).toBe(true);
-    for (const item of f.items)
-      expect(
-        await ds
-          .getRepository(InventoryItemEntity)
-          .findOneByOrFail({ id: item.id }),
-      ).toEqual(item);
+    for (const item of f.items) {
+      const after = await ds
+        .getRepository(InventoryItemEntity)
+        .findOneByOrFail({ id: item.id });
+      expect(after.status).toBe('evaluated');
+      expect(Number(after.newValue)).toBe(1234.56);
+      expect(unchangedBesidesValuation(after, item)).toEqual(item);
+    }
     expect(
       await ds
         .getRepository(InventoryObservationEntity)

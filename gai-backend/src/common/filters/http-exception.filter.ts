@@ -20,6 +20,18 @@ export class HttpExceptionFilter implements ExceptionFilter {
       const status = exception.getStatus();
       const exceptionResponse = exception.getResponse();
 
+      // O limite de upload (multer) responde em inglês; traduz aqui.
+      if (
+        status === Number(HttpStatus.PAYLOAD_TOO_LARGE) &&
+        exception.message === 'File too large'
+      ) {
+        response.status(status).json({
+          code: 'PAYLOAD_TOO_LARGE',
+          message: 'O arquivo é maior que o limite permitido.',
+        });
+        return;
+      }
+
       if (typeof exceptionResponse === 'object' && exceptionResponse !== null) {
         const body = exceptionResponse as Record<string, unknown>;
         response.status(status).json({
@@ -59,6 +71,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
       [HttpStatus.LOCKED]: 'ACCOUNT_LOCKED',
       [HttpStatus.TOO_MANY_REQUESTS]: 'TOO_MANY_REQUESTS',
       [HttpStatus.GONE]: 'GONE',
+      [HttpStatus.PAYLOAD_TOO_LARGE]: 'PAYLOAD_TOO_LARGE',
     };
     return codes[status] ?? 'INTERNAL_ERROR';
   }

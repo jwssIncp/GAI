@@ -52,6 +52,9 @@ interface AuthenticatedRequest extends Request {
   user?: AuthenticatedUser;
 }
 
+/** Tamanho máximo do XLSX enviado (base contábil e observações físicas). */
+const XLSX_IMPORT_MAX_BYTES = 20 * 1024 * 1024;
+
 @ApiTags('Inventory Accounting Items')
 @ApiBearerAuth()
 @Controller('projects/:projectId')
@@ -62,7 +65,9 @@ export class InventoryAccountingItemsController {
   @Post('accounting-imports')
   @HttpCode(201)
   @RequirePermissions('inventory-accounting-items:import')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: XLSX_IMPORT_MAX_BYTES } }),
+  )
   @ApiOperation({ summary: 'Importar base contabil XLSX' })
   @ApiParam({ name: 'projectId', type: 'integer', format: 'int64' })
   @ApiConsumes('multipart/form-data')

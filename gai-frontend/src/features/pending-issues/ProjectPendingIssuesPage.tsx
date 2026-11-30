@@ -103,7 +103,7 @@ export function ProjectPendingIssuesPage() {
         <div className="flex items-center gap-1">
           <Button type="button" variant="ghost" aria-label="Visualizar pendência" onClick={() => setViewingId(issue.id)}><Eye size={16} /></Button>
           <PermissionGate permissions={['inventory-pending-issues:update']}>
-            <Button type="button" variant="ghost" aria-label="Editar pendência" onClick={() => setEditing(issue)}><Pencil size={16} /></Button>
+            <Button type="button" variant="ghost" aria-label="Editar pendência" disabled={issue.status !== 'open' && issue.status !== 'in_review'} title={issue.status !== 'open' && issue.status !== 'in_review' ? 'Pendência encerrada não pode ser editada' : undefined} onClick={() => setEditing(issue)}><Pencil size={16} /></Button>
           </PermissionGate>
           <PermissionGate permissions={['inventory-pending-issues:resolve']}>
             <Button type="button" variant="ghost" aria-label="Resolver pendência" disabled={issue.status === 'resolved'} onClick={() => setResolving(issue)}><CheckCircle2 size={16} /></Button>

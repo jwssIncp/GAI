@@ -1,5 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
+import { DataSource } from 'typeorm';
+import { InventoryItemAuditLogEntity } from '../../../src/modules/inventory-items/infrastructure/persistence/inventory-item-audit-log.entity';
 import {
   createTestApp,
   loginAsOrgAdmin,
@@ -153,6 +155,95 @@ describe('Inventory Items (e2e)', () => {
       .post(`/api/v1/projects/${project.id}/inventory-items`)
       .set('Authorization', `Bearer ${orgAdminToken}`)
       .send({ description: 'Nao deve criar' })
+      .expect(409);
+  });
+
+  it('edição parcial só registra o que mudou, apaga campo com null e recusa situação de desativação', async () => {
+    const project = await createProject('Edicao parcial');
+    const server = app.getHttpServer();
+    const auth = { Authorization: `Bearer ${orgAdminToken}` };
+    const base = `/api/v1/projects/${project.id}/inventory-items`;
+    const item = (
+      await request(server)
+        .post(base)
+        .set(auth)
+        .send({
+          description: 'Cadeira',
+          new_plate: '500',
+          brand: 'Acme',
+          status: 'divergent',
+        })
+        .expect(201)
+    ).body as InventoryItemResponseBody;
+
+    // Só a descrição enviada: o resto do item fica como estava.
+    const edited = (
+      await request(server)
+        .patch(`${base}/${item.id}`)
+        .set(auth)
+        .send({ description: 'Cadeira giratória' })
+        .expect(200)
+    ).body as InventoryItemResponseBody & { brand: string | null };
+    expect(edited.status).toBe('divergent');
+    expect(edited.new_plate).toBe('500');
+    expect(edited.brand).toBe('Acme');
+    const audits = await app
+      .get(DataSource)
+      .getRepository(InventoryItemAuditLogEntity)
+      .find({
+        where: { inventoryItemId: item.id, operation: 'update' } as never,
+      });
+    expect(audits).toHaveLength(1);
+    expect(Object.keys(audits[0].changes as object)).toEqual(['description']);
+
+    // Nada mudou: não grava auditoria nova.
+    await request(server)
+      .patch(`${base}/${item.id}`)
+      .set(auth)
+      .send({ description: 'Cadeira giratória' })
+      .expect(200);
+    expect(
+      await app
+        .get(DataSource)
+        .getRepository(InventoryItemAuditLogEntity)
+        .count({
+          where: { inventoryItemId: item.id, operation: 'update' } as never,
+        }),
+    ).toBe(1);
+
+    // null apaga o campo.
+    const cleared = (
+      await request(server)
+        .patch(`${base}/${item.id}`)
+        .set(auth)
+        .send({ new_plate: null, brand: null })
+        .expect(200)
+    ).body as InventoryItemResponseBody & { brand: string | null };
+    expect(cleared.new_plate).toBeNull();
+    expect(cleared.brand).toBeNull();
+
+    // Desativar e "removido" não passam pela edição.
+    for (const status of ['inactive', 'removed'])
+      await request(server)
+        .patch(`${base}/${item.id}`)
+        .set(auth)
+        .send({ status })
+        .expect(400);
+    await request(server)
+      .post(base)
+      .set(auth)
+      .send({ description: 'X', status: 'inactive' })
+      .expect(400);
+
+    // Item desativado não é editado.
+    await request(server)
+      .post(`${base}/${item.id}/deactivate`)
+      .set(auth)
+      .expect(200);
+    await request(server)
+      .patch(`${base}/${item.id}`)
+      .set(auth)
+      .send({ description: 'Outra' })
       .expect(409);
   });
 });

@@ -155,4 +155,22 @@ describe('Inventory Accounting Items (e2e)', () => {
       .expect(200)
       .expect((response) => expect(response.body.total_items).toBe(1));
   });
+
+  it('recusa XLSX grande demais ou corrompido com mensagem em português', async () => {
+    const project = await createProject('Upload contabil invalido');
+    const url = `/api/v1/projects/${project.id}/accounting-imports`;
+    const tooBig = await request(app.getHttpServer())
+      .post(url)
+      .set('Authorization', `Bearer ${orgAdminToken}`)
+      .attach('file', Buffer.alloc(21 * 1024 * 1024, 1), 'grande.xlsx')
+      .expect(413);
+    expect((tooBig.body as { message: string }).message).toBe(
+      'O arquivo é maior que o limite permitido.',
+    );
+    await request(app.getHttpServer())
+      .post(url)
+      .set('Authorization', `Bearer ${orgAdminToken}`)
+      .attach('file', Buffer.from('PKcorrompido', 'binary'), 'ruim.xlsx')
+      .expect(400);
+  });
 });

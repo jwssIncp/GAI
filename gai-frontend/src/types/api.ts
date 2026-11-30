@@ -902,6 +902,7 @@ export type AccountingImportError = {
 
 export type InventoryPendingIssueType =
   | 'missing_plate'
+  | 'plate_gap'
   | 'accounting_item_not_found'
   | 'physical_item_without_accounting_match'
   | 'plate_divergence'

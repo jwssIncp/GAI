@@ -148,7 +148,7 @@ function InventoryItemsWorkspace({projectId}:{projectId:number}) {
         <div className="flex items-center gap-1">
           <Button type="button" variant="ghost" aria-label="Visualizar item" onClick={() => setViewingId(item.id)}><Eye size={16} /></Button>
           <PermissionGate permissions={['inventory-items:update']}>
-            <Button type="button" variant="ghost" aria-label="Editar item" onClick={() => setEditing(item)}><Pencil size={16} /></Button>
+            <Button type="button" variant="ghost" aria-label="Editar item" disabled={item.status === 'inactive' || item.status === 'removed'} title={item.status === 'inactive' || item.status === 'removed' ? 'Item desativado ou removido: reative antes de editar' : undefined} onClick={() => setEditing(item)}><Pencil size={16} /></Button>
           </PermissionGate>
           <PermissionGate permissions={['inventory-item-images:read']}>
             <Button type="button" variant="ghost" aria-label="Acessar imagens do item" onClick={() => setViewingId(item.id)}><Camera size={16} /></Button>

@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Inject,
   Injectable,
   NotFoundException,
@@ -9,6 +10,7 @@ import {
   PROJECT_REPOSITORY,
   type ProjectRepository,
 } from '../../../projects/domain/ports/project.repository.port';
+import { InventoryItemStatus } from '../../domain/enums/inventory-item-status.enum';
 import { InventoryItemAuditOperation } from '../../domain/enums/inventory-item-audit-operation.enum';
 import {
   INVENTORY_ITEM_REPOSITORY,
@@ -48,6 +50,17 @@ export class UpdateInventoryItemUseCase {
       });
     }
     this.scope.assertCanAccessOrganization(actor, item.organizationId);
+    if (
+      item.deletedAt ||
+      item.status === InventoryItemStatus.INACTIVE ||
+      item.status === InventoryItemStatus.REMOVED
+    ) {
+      throw new ConflictException({
+        code: 'INVENTORY_ITEM_INACTIVE',
+        message:
+          'Este item está desativado ou removido. Reative-o antes de editar.',
+      });
+    }
 
     const project = await this.projects.findById(projectId);
     if (!project) {

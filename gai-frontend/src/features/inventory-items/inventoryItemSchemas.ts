@@ -30,11 +30,13 @@ export const inventoryItemFormSchema = z.object({
   source: optionalText,
   used_value: optionalMoney,
   new_value: optionalMoney,
-  status: z.enum(['pending', 'evaluated', 'divergent', 'not_found', 'duplicated', 'removed', 'inactive']).optional(),
+  status: z.enum(['pending', 'evaluated', 'divergent', 'not_found', 'duplicated']).optional(),
 });
 
 export type InventoryItemFormValues = z.input<typeof inventoryItemFormSchema>;
 export const inventoryItemStatuses = ['pending', 'evaluated', 'divergent', 'not_found', 'duplicated', 'removed', 'inactive'] as const;
+/** Situações escolhidas no formulário; desativar tem ação própria e "removido" vem da importação. */
+export const editableInventoryItemStatuses = ['pending', 'evaluated', 'divergent', 'not_found', 'duplicated'] as const;
 
 /** Rótulos em português dos status do item (filtro, formulário e tabela). */
 export const inventoryItemStatusLabels: Record<(typeof inventoryItemStatuses)[number], string> = {

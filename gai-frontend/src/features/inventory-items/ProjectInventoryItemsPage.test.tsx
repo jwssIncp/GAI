@@ -190,5 +190,27 @@ describe('ProjectInventoryItemsPage', () => {
     await userEvent.click(await screen.findByLabelText('Visualizar item'));
     expect(await screen.findByText('Item #11 - Projeto #10')).toBeInTheDocument();
     expect(screen.getAllByText('Sala 10').length).toBeGreaterThan(0);
+  });
+  it('edição apaga campo esvaziado com null e não oferece inativo/removido', async () => {
+    mocks.update.mockResolvedValue({ ...item, brand: null });
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Editar item' }));
+    const brand = await screen.findByLabelText('Marca', { selector: 'input' });
+    await userEvent.clear(brand);
+    const statusSelect = screen.getByLabelText('Status', { selector: 'select' });
+    expect(within(statusSelect).queryByRole('option', { name: 'Inativo' })).not.toBeInTheDocument();
+    expect(within(statusSelect).queryByRole('option', { name: 'Removido' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Atualizar item' }));
+    await waitFor(() => expect(mocks.update).toHaveBeenCalled());
+    const payload = mocks.update.mock.calls[0][2] as Record<string, unknown>;
+    expect(payload.brand).toBeNull();
+    expect(payload.model).toBe('Latitude');
   });
+
+  it('não permite editar item desativado', async () => {
+    mocks.listByProject.mockResolvedValue(page([{ ...item, status: 'inactive' }]));
+    renderPage();
+    expect(await screen.findByRole('button', { name: 'Editar item' })).toBeDisabled();
+  });
+
 });

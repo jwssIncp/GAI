@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PinoLogger } from 'nestjs-pino';
+import { TypeORMError } from 'typeorm';
 import {
   PROJECT_REPOSITORY,
   type ProjectRepository,
@@ -48,6 +49,9 @@ export interface UploadedAccountingFile {
   mimetype?: string;
 }
 
+/** Limite de linhas por importação da base contábil. */
+export const ACCOUNTING_IMPORT_MAX_ROWS = 100_000;
+
 @Injectable()
 export class InventoryAccountingItemsService {
   constructor(
@@ -81,6 +85,23 @@ export class InventoryAccountingItemsService {
     }
 
     const project = await this.getAuthorizedProject(projectId, actor, true);
+    // Lê a planilha antes de abrir o lote: arquivo corrompido ou grande demais
+    // é recusado sem deixar um lote "processando" para sempre.
+    let rows: ReturnType<AccountingImportParserService['parse']>;
+    try {
+      rows = this.parser.parse(file.buffer);
+    } catch {
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: 'Não foi possível ler o arquivo. Confira se é um XLSX válido.',
+      });
+    }
+    if (rows.length > ACCOUNTING_IMPORT_MAX_ROWS) {
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: `A planilha tem ${rows.length} linhas; o limite por importação é ${ACCOUNTING_IMPORT_MAX_ROWS}. Divida o arquivo.`,
+      });
+    }
     const now = new Date();
     let batch = await this.repository.saveImportBatch(
       new AccountingImportBatch({
@@ -106,7 +127,6 @@ export class InventoryAccountingItemsService {
       }),
     );
 
-    const rows = this.parser.parse(file.buffer);
     const errors: ImportErrorRecord[] = [];
     let successRows = 0;
 
@@ -148,7 +168,11 @@ export class InventoryAccountingItemsService {
       } catch (error) {
         errors.push({
           row: row.rowNumber,
-          errors: [error instanceof Error ? error.message : 'Invalid row'],
+          errors: [
+            error instanceof TypeORMError || !(error instanceof Error)
+              ? 'Não foi possível gravar esta linha. Confira os dados e tente de novo.'
+              : error.message,
+          ],
         });
       }
     }

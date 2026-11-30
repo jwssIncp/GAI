@@ -1,7 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
-  IsEnum,
+  IsIn,
   IsInt,
   IsObject,
   IsOptional,
@@ -13,6 +13,19 @@ import {
 } from 'class-validator';
 import { JsonRecord } from '../../domain/entities/inventory-item';
 import { InventoryItemStatus } from '../../domain/enums/inventory-item-status.enum';
+
+/**
+ * Situações que podem ser escolhidas ao cadastrar ou editar um item.
+ * Desativar tem rota e permissão próprias; "removido" é definido pela
+ * importação. Nenhum dos dois pode chegar pelo formulário.
+ */
+export const EDITABLE_INVENTORY_ITEM_STATUSES = [
+  InventoryItemStatus.PENDING,
+  InventoryItemStatus.EVALUATED,
+  InventoryItemStatus.DIVERGENT,
+  InventoryItemStatus.NOT_FOUND,
+  InventoryItemStatus.DUPLICATED,
+] as const;
 
 export const MONEY_PATTERN = /^\d{1,13}(\.\d{1,2})?$/;
 
@@ -117,9 +130,11 @@ export class InventoryItemFieldsDto {
   @Matches(MONEY_PATTERN)
   new_value?: string | null;
 
-  @ApiPropertyOptional({ enum: InventoryItemStatus })
+  @ApiPropertyOptional({ enum: EDITABLE_INVENTORY_ITEM_STATUSES })
   @IsOptional()
-  @IsEnum(InventoryItemStatus)
+  @IsIn(EDITABLE_INVENTORY_ITEM_STATUSES, {
+    message: 'Situação inválida. Para desativar o item, use a ação Desativar.',
+  })
   status?: InventoryItemStatus;
 
   @ApiPropertyOptional({
