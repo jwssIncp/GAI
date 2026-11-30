@@ -160,6 +160,18 @@ describe('ProjectSummaryPage workspace', () => {
     expect(within(nav).getByRole('link', { name: 'Dashboard' }).getAttribute('href')).toMatch(/^\/app\/projects\/\d+\/dashboard/);
   });
 
+  it('Contratos e Remuneração ficam nos cartões do Resumo, com o alerta de aprovação pendente', async () => {
+    renderPage();
+    const remuneration = (await screen.findByRole('heading', { name: 'Remuneração' })).closest('a')!;
+    expect(remuneration).toHaveAttribute('href', '/app/projects/10/finance/remuneration');
+    expect(remuneration).toHaveTextContent('Atenção: 2 diárias aguardando sua aprovação');
+    const finance = screen.getByRole('heading', { name: 'Financeiro' }).closest('a')!;
+    expect(finance).toHaveTextContent('Atenção: 1 despesa aguardando sua aprovação');
+    expect(screen.getByRole('heading', { name: 'Contratos' }).closest('a')).toHaveAttribute('href', '/app/projects/10/contracts');
+    const nav = screen.getByRole('navigation', { name: 'Abas do projeto' });
+    expect(within(nav).queryByRole('link', { name: 'Remuneração' })).not.toBeInTheDocument();
+  });
+
   it('atalho importar base contabil redireciona para o fluxo existente', async () => {
     renderPage();
     await userEvent.click(await screen.findByText('Importar base contábil'));

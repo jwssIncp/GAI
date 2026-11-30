@@ -18,9 +18,10 @@ export type ProjectAreaTab = {
 };
 
 export const projectAreaTabs: ProjectAreaTab[] = [
-  // O Painel Geral também reúne as telas do GAI que não existem no Netlify (resumo/cadastro,
-  // dashboard, unidades, contratos, financeiro e exportações): abrem no clique do projeto.
-  { id: "overview", label: "Painel Geral", to: "/app/projects", groups: ["overview", "commercial", "finance"], permissions: ["projects:read"] },
+  // Painel Geral: no clique do projeto, a barra mostra só Resumo, Dashboard e Exportações.
+  // Comercial e Financeiro saem da barra (eram até 15 abas): ficam no menu do topo e nos
+  // cartões do Resumo, e as telas deles continuam abrindo dentro do Painel Geral.
+  { id: "overview", label: "Painel Geral", to: "/app/projects", groups: ["overview"], permissions: ["projects:read"] },
   { id: "kickoff", label: "Kick-off", to: "/app/projects/kickoff", projectPath: "preparation/kickoff", groups: ["kickoff"], permissions: ["projects:read", "project-preparation:read"] },
   { id: "field", label: "Pendências - Campo", to: "/app/projects/field", projectPath: "field-coordination", groups: ["field"], permissions: ["projects:read", "field-coordination:read"] },
   { id: "inventory", label: "Inventário", to: "/app/projects/inventory", projectPath: "inventory-items", groups: ["inventory"], permissions: ["projects:read", "inventory-items:read"] },

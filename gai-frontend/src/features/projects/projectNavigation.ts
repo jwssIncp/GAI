@@ -25,15 +25,15 @@ export function projectTabGroups(projectId: string): ProjectTabGroup[] {
   return [
     // Ordem e nomes do menu "Projetos" do sistema anterior (Netlify): Painel Geral, Kick-off,
     // Pendências - Campo, Inventário, Conciliação Físico-Contábil, Avaliação e Laudo.
-    // Comercial e Financeiro (não existem no Netlify) ficam por último.
+    // Comercial e Financeiro (não existem no Netlify) ficam por último. Eles continuam aqui para a
+    // trilha e a aba ativa, mas não aparecem na barra do projeto (projectArea.ts): o acesso é pelo
+    // menu do topo e pelos cartões do Resumo. Unidades e Configurações são trechos do Resumo.
     {
       id: "overview",
       label: "Painel",
       tabs: [
         { id: "summary", label: "Resumo", path: "summary", permissions: ["projects:read"] },
         { id: "dashboard", label: "Dashboard", path: "dashboard", permissions: ["projects:read"] },
-        { id: "units", label: "Unidades", path: "summary#unidades", permissions: ["projects:read", "project-units:read"] },
-        { id: "settings", label: "Configurações", path: "summary#configuracoes", permissions: ["projects:read"] },
         { id: "exports", label: "Exportações", path: "export-jobs", permissions: ["export-jobs:read"] },
       ],
     },
@@ -118,8 +118,6 @@ export function activeProjectTabId(projectId: string, pathname: string, hash: st
   const rest = pathname.slice(root.length).replace(/\/+$/, "");
   const anchor = hash.replace(/^#/, "");
   if (rest === "summary") {
-    if (anchor === "unidades") return "units";
-    if (anchor === "configuracoes") return "settings";
     if (anchor === "inventariantes") return "field-team";
     return "summary";
   }
