@@ -11,6 +11,7 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import { ExpectedVersionField } from '../../../../common/validation/expected-version';
 import { JsonRecord } from '../../domain/entities/inventory-item';
 import { InventoryItemStatus } from '../../domain/enums/inventory-item-status.enum';
 
@@ -149,4 +150,7 @@ export class InventoryItemFieldsDto {
 
 export class CreateInventoryItemDto extends InventoryItemFieldsDto {}
 
-export class UpdateInventoryItemDto extends InventoryItemFieldsDto {}
+export class UpdateInventoryItemDto extends InventoryItemFieldsDto {
+  @ExpectedVersionField()
+  expected_updated_at?: string;
+}

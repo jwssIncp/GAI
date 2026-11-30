@@ -259,6 +259,11 @@ describe('Inventory Pending Issues (e2e)', () => {
     expect(inReview.status).toBe('in_review');
     expect(inReview.title).toBe('Conferir');
     await request(server)
+      .patch(`${base}/${issue.id}`)
+      .set(auth)
+      .send({ title: 'Velha', expected_updated_at: '2020-01-01T00:00:00.000Z' })
+      .expect(409);
+    await request(server)
       .post(`${base}/${issue.id}/resolve`)
       .set(auth)
       .send({ resolution_notes: 'Ok' })

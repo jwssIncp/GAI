@@ -52,6 +52,7 @@ export type AssetTagList = {
 };
 
 export type AssetTagInput = Partial<{
+  expected_updated_at: string;
   project_id: number;
   proposal_number: string | null;
   ordered_on: string;

@@ -159,8 +159,9 @@ export function ProjectPendingIssuesPage() {
       <DrawerForm open={createOpen} onOpenChange={setCreateOpen} title="Nova pendência">
         <PendingIssueForm projectId={projectId} busy={create.isPending} onSubmit={(payload) => create.mutate(payload as Parameters<typeof create.mutate>[0], { onSuccess: () => setCreateOpen(false) })} />
       </DrawerForm>
-      <DrawerForm open={Boolean(editing)} onOpenChange={(open) => !open && setEditing(null)} title="Editar pendência">
-        {editing ? <PendingIssueForm projectId={projectId} initial={editing} busy={update.isPending} onSubmit={(payload) => update.mutate({ id: editing.id, payload }, { onSuccess: () => setEditing(null) })} /> : null}
+      <DrawerForm open={Boolean(editing)} onOpenChange={(open) => { if (!open) { setEditing(null); update.reset(); } }} title="Editar pendência">
+        {editing ? <PendingIssueForm projectId={projectId} initial={editing} busy={update.isPending} onSubmit={(payload) => update.mutate({ id: editing.id, payload: { ...payload, expected_updated_at: editing.updated_at } }, { onSuccess: () => setEditing(null) })} /> : null}
+        {update.isError ? <ErrorState message={(update.error as Error).message} /> : null}
       </DrawerForm>
       <PendingIssueDetailDrawer projectId={projectId} id={viewingId} open={Boolean(viewingId)} onOpenChange={(open) => !open && setViewingId(undefined)} />
       <ResolutionModal issue={resolving} busy={resolve.isPending} onOpenChange={(open) => !open && setResolving(null)} onSubmit={(notes) => resolving && resolve.mutate({ id: resolving.id, payload: { resolution_notes: notes } }, { onSuccess: () => setResolving(null) })} />

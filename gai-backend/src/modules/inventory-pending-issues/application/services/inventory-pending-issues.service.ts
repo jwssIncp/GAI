@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { assertExpectedVersion } from '../../../../common/validation/expected-version';
 import { PinoLogger } from 'nestjs-pino';
 import { DataSource } from 'typeorm';
 import {
@@ -195,6 +196,7 @@ export class InventoryPendingIssuesService {
         message: 'Pendência encerrada não pode ser editada.',
       });
     }
+    assertExpectedVersion(issue.toProps().updatedAt, dto.expected_updated_at);
     const changes = issue.updateFields({
       type: dto.type,
       status: dto.status,

@@ -124,7 +124,7 @@ describe("Placas de patrimônio", () => {
     expect(dialog.getByText(/De/).textContent).toMatch(/De 200 para 250\?/);
     expect(mocks.update).not.toHaveBeenCalled();
     await u.click(dialog.getByRole("button", { name: "Confirmar" }));
-    await waitFor(() => expect(mocks.update).toHaveBeenCalledWith(2, { quantity: 250 }));
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledWith(2, { quantity: 250, expected_updated_at: expect.any(String) }));
   });
 
   it("custo unitário aceita vírgula e até 4 casas; cancelar a confirmação não grava", async () => {

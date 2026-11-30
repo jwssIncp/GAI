@@ -1,5 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
+import * as XLSX from 'xlsx';
 import {
   createTestApp,
   loginAsOrgAdmin,
@@ -430,5 +431,101 @@ describe('Inventory operations and accountabilities (e2e)', () => {
       .set(auth())
       .expect(200)
       .expect((response) => expect(response.body.old_plate).toBe('ABC001'));
+  });
+
+  it('não consolida duas vezes o mesmo bem quando a conciliação é rodada de novo', async () => {
+    const server = app.getHttpServer();
+    const p = (
+      await request(server)
+        .post('/api/v1/projects')
+        .set(auth())
+        .send({ organization_id: 1, company_id: 1, name: 'Consolidacao unica' })
+        .expect(201)
+    ).body.id as number;
+    const base = `/api/v1/projects/${p}`;
+    const agent = (
+      await request(server)
+        .post('/api/v1/field-agents')
+        .set(auth())
+        .send({ name: 'Inventariante consolidacao' })
+        .expect(201)
+    ).body.id as number;
+    await request(server)
+      .post(`${base}/field-agents`)
+      .set(auth())
+      .send({ field_agent_id: agent })
+      .expect(201);
+    const item = (
+      await request(server)
+        .post(`${base}/inventory-items`)
+        .set(auth())
+        .send({ description: 'Mesa', new_plate: 'CONS-1' })
+        .expect(201)
+    ).body.id as number;
+    const session = (
+      await request(server)
+        .post(`${base}/inventory-sessions`)
+        .set(auth())
+        .send({ name: 'Sessao consolidacao' })
+        .expect(201)
+    ).body.id as number;
+    const round = (
+      await request(server)
+        .post(`${base}/inventory-sessions/${session}/start`)
+        .set(auth())
+        .expect(200)
+    ).body.round.id as number;
+    await request(server)
+      .post(
+        `${base}/inventory-sessions/${session}/rounds/${round}/observations`,
+      )
+      .set(auth())
+      .send({
+        inventory_item_id: item,
+        field_agent_id: agent,
+        result: 'found',
+        observed_plate: 'CONS-1',
+      })
+      .expect(201);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.json_to_sheet([{ placa: 'CONS-1', descricao_01: 'Mesa' }]),
+      'Base',
+    );
+    await request(server)
+      .post(`${base}/accounting-imports`)
+      .set(auth())
+      .attach(
+        'file',
+        XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer,
+        'base.xlsx',
+      )
+      .expect(201);
+    const reconcile = async () =>
+      (
+        await request(server)
+          .post(`${base}/inventory-sessions/${session}/reconciliations`)
+          .set(auth())
+          .expect(201)
+      ).body.records[0] as { id: number; status: string };
+    const consolidate = (id: number, decision: string) =>
+      request(server)
+        .post(
+          `${base}/inventory-sessions/${session}/reconciliations/${id}/consolidate`,
+        )
+        .set(auth())
+        .send({ decision });
+    const first = await reconcile();
+    expect(first.status).toBe('matched');
+    await consolidate(first.id, 'accepted').expect(201);
+    const second = await reconcile();
+    const refused = await consolidate(second.id, 'accepted').expect(409);
+    expect(second.id).not.toBe(first.id);
+    expect((refused.body as { code: string }).code).toBe(
+      'ITEM_ALREADY_CONSOLIDATED',
+    );
+    if (second.id !== first.id)
+      await consolidate(second.id, 'rejected').expect(201);
   });
 });

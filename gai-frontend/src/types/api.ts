@@ -778,6 +778,8 @@ export type InventoryItem = {
 };
 
 export type InventoryItemInput = {
+  /** Na edição: updated_at que a tela tinha ao abrir (409 se mudou). */
+  expected_updated_at?: string;
   external_item_id?: string | null;
   sequence?: string | null;
   old_plate?: string | null;
@@ -844,6 +846,8 @@ export type InventoryAccountingItemStatus = 'pending' | 'matched' | 'divergent' 
 export type AccountingImportBatchStatus = 'pending' | 'processing' | 'finished' | 'failed' | 'cancelled';
 
 export type InventoryAccountingItemInput = {
+  /** Na edição: updated_at que a tela tinha ao abrir (409 se mudou). */
+  expected_updated_at?: string;
   serial_number?: string | null;
   plate?: string | null;
   description?: string | null;
@@ -915,6 +919,8 @@ export type InventoryPendingIssueStatus = 'open' | 'in_review' | 'resolved' | 'i
 export type InventoryPendingIssueSeverity = 'low' | 'medium' | 'high' | 'critical';
 
 export type InventoryPendingIssueInput = {
+  /** Na edição: updated_at que a tela tinha ao abrir (409 se mudou). */
+  expected_updated_at?: string;
   inventory_item_id?: number | null;
   accounting_item_id?: number | null;
   type?: InventoryPendingIssueType;

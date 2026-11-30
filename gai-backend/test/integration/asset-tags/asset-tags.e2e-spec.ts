@@ -153,6 +153,9 @@ describe('Placas de patrimônio (e2e, etapa 5)', () => {
       await api('patch', `/asset-tag-orders/${id}`)
         .send({ [field]: null })
         .expect(400);
+    await api('patch', `/asset-tag-orders/${id}`)
+      .send({ notes: 'x', expected_updated_at: '2020-01-01T00:00:00.000Z' })
+      .expect(409);
     const changed = (
       await api('patch', `/asset-tag-orders/${id}`)
         .send({ expense_type_override: 'non_reimbursable' })

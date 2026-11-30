@@ -212,8 +212,9 @@ function InventoryItemsWorkspace({projectId}:{projectId:number}) {
       <DrawerForm open={createOpen} onOpenChange={setCreateOpen} title="Novo item">
         <InventoryItemForm busy={create.isPending} onSubmit={(payload) => create.mutate(payload, { onSuccess: () => setCreateOpen(false) })} />
       </DrawerForm>
-      <DrawerForm open={Boolean(editing)} onOpenChange={(open) => !open && setEditing(null)} title="Editar item">
-        {editing ? <InventoryItemForm initial={editing} busy={update.isPending} onSubmit={(payload) => update.mutate({ id: editing.id, payload }, { onSuccess: () => setEditing(null) })} /> : null}
+      <DrawerForm open={Boolean(editing)} onOpenChange={(open) => { if (!open) { setEditing(null); update.reset(); } }} title="Editar item">
+        {editing ? <InventoryItemForm initial={editing} busy={update.isPending} onSubmit={(payload) => update.mutate({ id: editing.id, payload: { ...payload, expected_updated_at: editing.updated_at } }, { onSuccess: () => setEditing(null) })} /> : null}
+        {update.isError ? <ErrorState message={(update.error as Error).message} /> : null}
       </DrawerForm>
       <InventoryItemDetailDrawer projectId={projectId} id={viewingId} open={Boolean(viewingId)} onOpenChange={(open) => !open && setViewingId(undefined)} />
       <ConfirmDialog

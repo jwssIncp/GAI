@@ -247,7 +247,10 @@ Estas funcionalidades não existem no sistema antigo:
    - **E10:** mensagens das importações em português. Erro técnico do banco vira uma mensagem genérica.
    - **E11:** na edição, um campo esvaziado vai como `null` e apaga o valor.
    - **E12:** `null` em projeto, data, fornecedor ou quantidade na edição do pedido de placas devolve 400.
-2. **Integridade (lote 2):** E5 (versão nas edições da web), E6 (reimportação contábil) e E8 (consolidação duplicada).
+2. **Integridade (lote 2):** E5 (versão nas edições da web), E6 (reimportação contábil) e E8 (consolidação duplicada). **Feito em 30/11/2026:**
+   - **E5:** as edições de item, item contábil, pendência e pedido de placas enviam `expected_updated_at`. Se o registro mudou depois que a tela o abriu, a API devolve 409 e a tela mostra o aviso para recarregar. O campo é opcional, para não quebrar outros clientes.
+   - **E6:** a reimportação contábil não muda a situação de um bem que já existe. Bem desativado vira erro na linha ("reative antes"). A planilha não pode trazer `matched` nem `inactive`, e célula vazia não força `pending`.
+   - **E8:** a consolidação aceita ou corrigida é recusada (409) quando o mesmo bem físico ou contábil já está em outra consolidação aceita no projeto. Rejeitar continua permitido.
 3. **Status e indicadores (lote 3):** E9, conforme a decisão 2.
 4. **Funcionalidades que faltam (lote 4):**
    1. tela **Pendências de placa** na web: furos, duplicadas novas e antigas, última placa por técnico; reaproveitar o `plates/report` do app;

@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { assertExpectedVersion } from '../../../../common/validation/expected-version';
 import { PinoLogger } from 'nestjs-pino';
 import { TypeORMError } from 'typeorm';
 import {
@@ -143,11 +144,23 @@ export class InventoryAccountingItemsService {
           baseCode: row.data.baseCode,
           investorCode: row.data.investorCode,
         });
+        if (existing?.deletedAt) {
+          errors.push({
+            row: row.rowNumber,
+            errors: [
+              'Este bem contábil está desativado. Reative-o antes de reimportar.',
+            ],
+          });
+          continue;
+        }
         const item =
           existing ??
           this.newItem(project.organizationId, projectId, actor.id, batch.id);
         const changes = item.updateFields({
           ...row.data,
+          // Reimportar não muda a situação de um bem que já existe
+          // (ex.: ignorado ou conciliado continuam como estão).
+          status: existing ? undefined : row.data.status,
           importedById: actor.id,
           importBatchId: batch.id,
         });
@@ -256,6 +269,7 @@ export class InventoryAccountingItemsService {
     }
     this.scope.assertCanAccessOrganization(actor, item.organizationId);
     await this.getAuthorizedProject(projectId, actor, true);
+    assertExpectedVersion(item.toProps().updatedAt, dto.expected_updated_at);
 
     const changes = item.updateFields({
       plate: this.scope.normalizePlate(dto.plate),

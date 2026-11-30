@@ -1,4 +1,5 @@
 import { assertDreMonthsOpen } from '../managerial-dre/dre-closed-period';
+import { assertExpectedVersion } from '../../common/validation/expected-version';
 import {
   BadRequestException,
   ForbiddenException,
@@ -326,6 +327,7 @@ export class AssetTagsService {
   async update(id: number, dto: AssetTagOrderInputDto, actor: AssetTagActor) {
     const organizationId = this.organization(actor);
     const current = await this.find(organizationId, id);
+    assertExpectedVersion(current.updatedAt, dto.expected_updated_at);
     const before = { ...current };
     await this.apply(organizationId, current, dto, actor, false);
     return this.save(organizationId, current, before, 'UPDATE', actor);

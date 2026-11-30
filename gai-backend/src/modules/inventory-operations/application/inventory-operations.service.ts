@@ -1186,6 +1186,40 @@ export class InventoryOperationsService {
         code: 'RECONCILIATION_ALREADY_CONSOLIDATED',
         message: 'Esta conciliação já foi consolidada.',
       });
+    // Um mesmo bem (físico ou contábil) só entra em uma consolidação aceita
+    // ou corrigida no projeto, mesmo que a conciliação seja rodada de novo.
+    if (
+      dto.decision !== ConsolidationDecision.REJECTED &&
+      (reconciliation.inventoryItemId || reconciliation.accountingItemId)
+    ) {
+      const qb = manager
+        .getRepository(InventoryConsolidationEntity)
+        .createQueryBuilder('c')
+        .innerJoin(
+          InventoryReconciliationEntity,
+          'r',
+          'r.id = c.reconciliationId',
+        )
+        .where('c.projectId = :projectId', { projectId })
+        .andWhere('c.decision <> :rejected', {
+          rejected: ConsolidationDecision.REJECTED,
+        });
+      const sameItem: string[] = [];
+      if (reconciliation.inventoryItemId)
+        sameItem.push('c.inventoryItemId = :inventoryItemId');
+      if (reconciliation.accountingItemId)
+        sameItem.push('r.accountingItemId = :accountingItemId');
+      qb.andWhere(`(${sameItem.join(' OR ')})`, {
+        inventoryItemId: reconciliation.inventoryItemId,
+        accountingItemId: reconciliation.accountingItemId,
+      });
+      if (await qb.getExists())
+        throw new ConflictException({
+          code: 'ITEM_ALREADY_CONSOLIDATED',
+          message:
+            'Este bem já faz parte de outra consolidação aceita neste projeto.',
+        });
+    }
     const entity = await manager
       .getRepository(InventoryConsolidationEntity)
       .save({

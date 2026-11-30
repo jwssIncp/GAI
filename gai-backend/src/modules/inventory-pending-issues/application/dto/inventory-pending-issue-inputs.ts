@@ -10,6 +10,7 @@ import {
   Min,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { ExpectedVersionField } from '../../../../common/validation/expected-version';
 import { JsonRecord } from '../../domain/entities/inventory-pending-issue';
 import { InventoryPendingIssueSeverity } from '../../domain/enums/inventory-pending-issue-severity.enum';
 import { InventoryPendingIssueStatus } from '../../domain/enums/inventory-pending-issue-status.enum';
@@ -87,6 +88,9 @@ export const EDITABLE_PENDING_ISSUE_STATUSES = [
 ] as const;
 
 export class UpdateInventoryPendingIssueDto {
+  @ExpectedVersionField()
+  expected_updated_at?: string;
+
   @ApiPropertyOptional({ enum: InventoryPendingIssueType })
   @IsOptional()
   @IsEnum(InventoryPendingIssueType)

@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { assertExpectedVersion } from '../../../../common/validation/expected-version';
 import { PinoLogger } from 'nestjs-pino';
 import {
   PROJECT_REPOSITORY,
@@ -70,6 +71,7 @@ export class UpdateInventoryItemUseCase {
       });
     }
     this.scope.assertProjectAllowsMutation(project);
+    assertExpectedVersion(item.toProps().updatedAt, dto.expected_updated_at);
 
     let changes: Record<string, { before: unknown; after: unknown }>;
     try {

@@ -222,6 +222,22 @@ describe('Inventory Items (e2e)', () => {
     expect(cleared.new_plate).toBeNull();
     expect(cleared.brand).toBeNull();
 
+    // Versão antiga (outra pessoa ou o app gravou depois): 409; a atual passa.
+    await request(server)
+      .patch(`${base}/${item.id}`)
+      .set(auth)
+      .send({ notes: 'x', expected_updated_at: '2020-01-01T00:00:00.000Z' })
+      .expect(409);
+    await request(server)
+      .patch(`${base}/${item.id}`)
+      .set(auth)
+      .send({
+        notes: 'x',
+        expected_updated_at: (cleared as unknown as { updated_at: string })
+          .updated_at,
+      })
+      .expect(200);
+
     // Desativar e "removido" não passam pela edição.
     for (const status of ['inactive', 'removed'])
       await request(server)

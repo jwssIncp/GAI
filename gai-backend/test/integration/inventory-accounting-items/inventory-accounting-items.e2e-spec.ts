@@ -173,4 +173,84 @@ describe('Inventory Accounting Items (e2e)', () => {
       .attach('file', Buffer.from('PKcorrompido', 'binary'), 'ruim.xlsx')
       .expect(400);
   });
+
+  it('reimportação mantém a situação, pula bem desativado e não aceita conciliado/inativo da planilha', async () => {
+    const project = await createProject('Reimportacao contabil');
+    const server = app.getHttpServer();
+    const auth = { Authorization: `Bearer ${orgAdminToken}` };
+    const base = `/api/v1/projects/${project.id}`;
+    const upload = async (rows: Record<string, string>[]) => {
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Base');
+      return (
+        await request(server)
+          .post(`${base}/accounting-imports`)
+          .set(auth)
+          .attach(
+            'file',
+            XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer,
+            'base.xlsx',
+          )
+          .expect(201)
+      ).body as AccountingImportBatchResponseBody;
+    };
+    const find = async (plate: string) =>
+      (
+        (
+          await request(server)
+            .get(`${base}/inventory-accounting-items?plate=${plate}`)
+            .set(auth)
+            .expect(200)
+        ).body as {
+          items: Array<{
+            id: number;
+            status: string;
+            description: string | null;
+            updated_at: string;
+          }>;
+        }
+      ).items[0];
+
+    const first = await upload([
+      { placa: 'R1', descricao_01: 'Cadeira', status: 'ignored' },
+      { placa: 'R2', descricao_01: 'Mesa' },
+      { placa: 'R3', descricao_01: 'Armario', status: 'matched' },
+      { placa: 'R4', descricao_01: 'Estante', status: 'inactive' },
+    ]);
+    expect(first.success_rows).toBe(2);
+    expect(first.failed_rows).toBe(2);
+    expect((await find('R1')).status).toBe('ignored');
+    expect((await find('R2')).status).toBe('pending');
+
+    const r2 = await find('R2');
+    await request(server)
+      .post(`${base}/inventory-accounting-items/${r2.id}/deactivate`)
+      .set(auth)
+      .expect(200);
+
+    const again = await upload([
+      { placa: 'R1', descricao_01: 'Cadeira azul' },
+      { placa: 'R2', descricao_01: 'Mesa nova' },
+    ]);
+    expect(again.success_rows).toBe(1);
+    expect(again.failed_rows).toBe(1);
+    const r1 = await find('R1');
+    expect(r1.status).toBe('ignored');
+    expect(r1.description).toBe('Cadeira azul');
+
+    // E5: edição com versão antiga é recusada.
+    await request(server)
+      .patch(`${base}/inventory-accounting-items/${r1.id}`)
+      .set(auth)
+      .send({
+        description: 'Cadeira',
+        expected_updated_at: '2020-01-01T00:00:00.000Z',
+      })
+      .expect(409);
+    await request(server)
+      .patch(`${base}/inventory-accounting-items/${r1.id}`)
+      .set(auth)
+      .send({ description: 'Cadeira', expected_updated_at: r1.updated_at })
+      .expect(200);
+  });
 });
