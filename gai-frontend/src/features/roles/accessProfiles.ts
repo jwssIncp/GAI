@@ -34,7 +34,7 @@ const actions: Record<string, string> = {
   reinventory: 'Solicitar reinventário', 'batch-create': 'Criar em lote', amend: 'Aditar',
   'configure-prices': 'Configurar preços', receive: 'Registrar recebimento', reverse: 'Estornar',
   classify: 'Classificar', configure: 'Configurar', adjust: 'Ajustar', periods: 'Gerenciar períodos', templates: 'Gerenciar modelos',
-  upload: 'Anexar',
+  upload: 'Anexar', 'bulk-update': 'Alterar em massa', 'export-zip': 'Baixar em ZIP', link: 'Vincular manualmente',
   simulate: 'Simular venda', reopen: 'Reabrir para edição', 'revert-payment': 'Voltar pago para em aberto', reschedule: 'Alterar datas',
 };
 /** Rótulos de ação que dependem do recurso (a mesma ação significa coisas diferentes). */

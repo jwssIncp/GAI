@@ -67,6 +67,15 @@ export class ListInventoryItemsUseCase {
       newPlate: this.scope.normalizePlate(query.new_plate) ?? undefined,
       description: query.description,
       search: query.search,
+      columns: {
+        unit_text: query.unit_text,
+        address_text: query.address_text,
+        location_text: query.location_text,
+        brand: query.brand,
+        model: query.model,
+        source: query.source,
+      },
+      createdById: query.created_by_id,
     });
 
     const responses = items.map((item) =>

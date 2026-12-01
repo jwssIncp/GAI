@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   GoneException,
@@ -6,6 +7,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type { InventoryItemFilters } from '../../../inventory-items/infrastructure/persistence/inventory-item-filters';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, DataSource, In, LessThanOrEqual, Repository } from 'typeorm';
 import {
@@ -73,6 +75,7 @@ export class ExportJobsService {
       );
     const project = await this.getAuthorizedProject(projectId, actor);
     await this.assertContentAccess(dto.type, actor);
+    const itemFilters = this.toItemFilters(dto);
     const now = new Date();
     const saved = await this.dataSource.transaction(async (manager) => {
       const job = manager.getRepository(ExportJobEntity).create({
@@ -85,6 +88,7 @@ export class ExportJobsService {
         sizeBytes: null,
         fileContent: null,
         checksum: null,
+        itemFilters,
         requestedById: actor.id,
         retryOfId: null,
         attemptCount: 1,
@@ -106,6 +110,9 @@ export class ExportJobsService {
         changes: {
           type: { before: null, after: created.type },
           status: { before: null, after: created.status },
+          ...(itemFilters
+            ? { item_filters: { before: null, after: itemFilters } }
+            : {}),
         },
       });
       return created;
@@ -305,6 +312,8 @@ export class ExportJobsService {
         organizationId: original.organizationId,
         projectId: original.projectId,
         type: original.type,
+        // A nova tentativa exporta o mesmo recorte da original.
+        itemFilters: original.itemFilters ?? null,
         status: ExportJobStatus.PENDING,
         fileName: null,
         mimeType: null,
@@ -582,5 +591,55 @@ export class ExportJobsService {
         allowed_statuses: allowedStatuses,
       },
     });
+  }
+
+  /** Converte os filtros da lista para a exportação de itens (só esses tipos aceitam). */
+  private toItemFilters(dto: CreateExportJobDto): InventoryItemFilters | null {
+    const f = dto.item_filters;
+    if (!f) return null;
+    if (
+      ![
+        ExportJobType.INVENTORY_ITEMS_XLSX,
+        ExportJobType.INVENTORY_ITEMS_VALUATION_XLSX,
+      ].includes(dto.type)
+    )
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: 'Filtros de itens só valem para a exportação de itens.',
+      });
+    const plate = (value?: string) =>
+      value
+        ?.trim()
+        .toUpperCase()
+        .replace(/[^A-Z0-9]/g, '') || undefined;
+    const text = (value?: string) => value?.trim() || undefined;
+    const filters: InventoryItemFilters = {
+      status: f.status,
+      oldPlate: plate(f.old_plate),
+      newPlate: plate(f.new_plate),
+      description: text(f.description),
+      search: text(f.search),
+      columns: Object.fromEntries(
+        (
+          [
+            'unit_text',
+            'address_text',
+            'location_text',
+            'brand',
+            'model',
+            'source',
+          ] as const
+        )
+          .map((key) => [key, text(f[key])] as const)
+          .filter(([, value]) => value !== undefined),
+      ),
+      createdById: f.created_by_id,
+    };
+    const used = Object.entries(filters).some(([key, value]) =>
+      key === 'columns'
+        ? Object.keys(value as object).length > 0
+        : value !== undefined,
+    );
+    return used ? filters : null;
   }
 }

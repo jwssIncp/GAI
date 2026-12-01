@@ -1,4 +1,5 @@
 import { ConflictException, Injectable } from '@nestjs/common';
+import { applyInventoryItemFilters } from './inventory-item-filters';
 import { isExternalItemIdConflict } from './inventory-item-sync';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -42,29 +43,7 @@ export class TypeOrmInventoryItemRepository implements InventoryItemRepository {
         projectId: params.projectId,
       });
     }
-    if (params.status) {
-      qb.andWhere('item.status = :status', { status: params.status });
-    }
-    if (params.oldPlate) {
-      // Placa antiga procura nas duas (modelo 1 e 2).
-      qb.andWhere('(item.oldPlate = :oldPlate OR item.oldPlate2 = :oldPlate)', {
-        oldPlate: params.oldPlate,
-      });
-    }
-    if (params.newPlate) {
-      qb.andWhere('item.newPlate = :newPlate', { newPlate: params.newPlate });
-    }
-    if (params.description) {
-      qb.andWhere('LOWER(item.description) LIKE :description', {
-        description: `%${params.description.toLowerCase()}%`,
-      });
-    }
-    if (params.search) {
-      qb.andWhere(
-        '(LOWER(item.description) LIKE :term OR LOWER(item.oldPlate) LIKE :term OR LOWER(item.oldPlate2) LIKE :term OR LOWER(item.newPlate) LIKE :term OR LOWER(item.unitText) LIKE :term OR LOWER(item.addressText) LIKE :term OR LOWER(item.locationText) LIKE :term OR LOWER(item.brand) LIKE :term OR LOWER(item.model) LIKE :term OR LOWER(item.serialNumber) LIKE :term)',
-        { term: `%${params.search.toLowerCase()}%` },
-      );
-    }
+    applyInventoryItemFilters(qb, params);
 
     qb.orderBy('item.createdAt', 'DESC');
     qb.skip((params.page - 1) * params.pageSize);

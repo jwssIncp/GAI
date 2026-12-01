@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ExportProjectImagesZipUseCase } from './application/use-cases/export-project-images-zip.use-case';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ConfiguredStorageSignerService } from '../../common/storage/configured-storage-signer.service';
 import { STORAGE_SIGNER } from '../../common/storage/storage-signer.port';
@@ -37,6 +38,7 @@ import { InventoryItemImagesController } from './presentation/inventory-item-ima
     GetInventoryItemImageUseCase,
     CreateInventoryItemImageDownloadUrlUseCase,
     RemoveInventoryItemImageUseCase,
+    ExportProjectImagesZipUseCase,
     {
       provide: INVENTORY_ITEM_IMAGE_REPOSITORY,
       useClass: TypeOrmInventoryItemImageRepository,

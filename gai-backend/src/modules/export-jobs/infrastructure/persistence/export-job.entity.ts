@@ -7,6 +7,7 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import type { InventoryItemFilters } from '../../../inventory-items/infrastructure/persistence/inventory-item-filters';
 import {
   FOREIGN_KEY_COLUMN,
   PRIMARY_KEY_COLUMN,
@@ -45,6 +46,10 @@ export class ExportJobEntity {
     select: false,
   })
   financePayload!: FinanceWorkbook | null;
+
+  /** Filtros da lista de itens aplicados na exportação de itens (nulo = todos). */
+  @Column({ name: 'item_filters', type: 'json', nullable: true })
+  itemFilters!: InventoryItemFilters | null;
 
   @Column({ type: 'varchar', length: 60 })
   type!: ExportJobType;

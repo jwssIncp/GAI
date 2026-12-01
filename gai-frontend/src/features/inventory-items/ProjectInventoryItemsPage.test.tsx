@@ -10,6 +10,7 @@ vi.mock('./valuationBatchApi',()=>({valuationBatchApi:{list:vi.fn().mockResolved
 
 const mocks = vi.hoisted(() => ({
   listByProject: vi.fn(),
+  columnValues: vi.fn(),
   create: vi.fn(),
   getByProject: vi.fn(),
   update: vi.fn(),
@@ -22,6 +23,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/api/endpoints', () => ({
   inventoryItemsApi: {
+    columnValues: mocks.columnValues,
     listByProject: mocks.listByProject,
     create: mocks.create,
     getByProject: mocks.getByProject,
@@ -117,7 +119,7 @@ describe('ProjectInventoryItemsPage', () => {
     expect(screen.queryByRole('columnheader', { name: 'Marca' })).not.toBeInTheDocument();
     expect(JSON.parse(window.localStorage.getItem('gai.inventory-items.hidden-columns') ?? '[]')).toEqual(['Marca']);
     await userEvent.click(screen.getByRole('button', { name: 'Exportar (Excel)' }));
-    await waitFor(() => expect(mocks.createExport).toHaveBeenCalledWith(10, 'inventory_items_valuation_xlsx'));
+    await waitFor(() => expect(mocks.createExport).toHaveBeenCalledWith(10, 'inventory_items_valuation_xlsx', undefined));
     expect(await screen.findByRole('link', { name: 'Acompanhar e baixar em Exportações' })).toHaveAttribute('href', '/app/projects/10/export-jobs');
   });
 
@@ -211,6 +213,20 @@ describe('ProjectInventoryItemsPage', () => {
     mocks.listByProject.mockResolvedValue(page([{ ...item, status: 'inactive' }]));
     renderPage();
     expect(await screen.findByRole('button', { name: 'Editar item' })).toBeDisabled();
+  });
+
+  it('filtro por coluna lista os valores com a quantidade e vale para a lista e a exportação', async () => {
+    mocks.columnValues.mockResolvedValue({ column: 'unit_text', truncated: false, values: [{ value: 'Matriz', label: 'Matriz', count: 7 }, { value: null, label: '(vazio)', count: 2 }] });
+    renderPage();
+    const unit = await screen.findByLabelText('Filtrar por unidade');
+    await userEvent.click(unit);
+    expect(await within(unit).findByRole('option', { name: 'Matriz (7)' })).toBeInTheDocument();
+    await userEvent.selectOptions(unit, 'Matriz');
+    await waitFor(() => expect(mocks.listByProject).toHaveBeenLastCalledWith(10, expect.objectContaining({ unit_text: 'Matriz', page: 1 })));
+    await userEvent.selectOptions(unit, '__empty__');
+    await waitFor(() => expect(mocks.listByProject).toHaveBeenLastCalledWith(10, expect.objectContaining({ unit_text: '__empty__' })));
+    await userEvent.click(screen.getByRole('button', { name: 'Exportar (Excel)' }));
+    await waitFor(() => expect(mocks.createExport).toHaveBeenCalledWith(10, 'inventory_items_valuation_xlsx', expect.objectContaining({ unit_text: '__empty__' })));
   });
 
 });

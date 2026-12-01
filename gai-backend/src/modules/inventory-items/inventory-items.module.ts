@@ -5,6 +5,8 @@ import { ProjectsModule } from '../projects/projects.module';
 import { InventoryItemScopeService } from './application/services/inventory-item-scope.service';
 import { PlateReportService } from './application/services/plate-report.service';
 import { GetPlateReportUseCase } from './application/use-cases/get-plate-report.use-case';
+import { BulkUpdateInventoryItemsUseCase } from './application/use-cases/bulk-update-inventory-items.use-case';
+import { GetInventoryItemColumnValuesUseCase } from './application/use-cases/get-inventory-item-column-values.use-case';
 import { GetInventoryItemHistoryUseCase } from './application/use-cases/get-inventory-item-history.use-case';
 import { CreateInventoryItemUseCase } from './application/use-cases/create-inventory-item.use-case';
 import { GetInventoryItemUseCase } from './application/use-cases/get-inventory-item.use-case';
@@ -35,6 +37,8 @@ import { InventoryItemsController } from './presentation/inventory-items.control
     PlateReportService,
     GetPlateReportUseCase,
     GetInventoryItemHistoryUseCase,
+    GetInventoryItemColumnValuesUseCase,
+    BulkUpdateInventoryItemsUseCase,
     InventoryItemSyncSubscriber,
     CreateInventoryItemUseCase,
     ListInventoryItemsUseCase,

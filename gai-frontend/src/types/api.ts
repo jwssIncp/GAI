@@ -1470,3 +1470,14 @@ export type CatalogAsset = {
   created_at: string;
   updated_at: string;
 };
+
+/** Campos que a edição em massa pode alterar (lista fechada). */
+export type BulkUpdateField = 'unit_text' | 'address_text' | 'location_text' | 'description' | 'brand' | 'model' | 'capacity' | 'source' | 'notes' | 'status';
+
+export type BulkUpdateRequest = {
+  selection: { kind: 'filters'; filters: Record<string, string | number | undefined>; exclude_ids?: number[] } | { kind: 'ids'; ids: number[] };
+  field: BulkUpdateField;
+  value: string | null;
+  preview: boolean;
+  expected_count?: number;
+};

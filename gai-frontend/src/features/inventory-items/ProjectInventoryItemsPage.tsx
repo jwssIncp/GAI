@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Camera, Download, Eye, Pencil, Plus, RotateCcw, XCircle } from 'lucide-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useParams } from 'react-router-dom';
-import { exportJobsApi } from '@/api/endpoints';
+import { exportJobsApi, inventoryItemsApi } from '@/api/endpoints';
 import { normalizePage } from '@/api/pagination';
 import { Kpi, KpiGrid } from '@/components/base/Cards';
 import { DataPanel, DataPanelFilters } from '@/components/base/DataPanel';
@@ -21,6 +21,8 @@ import { usePermissions } from '@/features/auth/usePermissions';
 import { formatDateTime, formatMoney } from '@/utils/format';
 import { InventoryItemDetailDrawer } from './InventoryItemDetailDrawer';
 import { InventoryItemForm } from './InventoryItemForm';
+import { ColumnValueFilter, columnFilters, type ColumnFilterValues } from './ColumnValueFilter';
+import { BulkEditDrawer } from './BulkEditDrawer';
 import { inventoryItemStatusLabels, inventoryItemStatuses } from './inventoryItemSchemas';
 import { useChangeInventoryItemStatus, useCreateInventoryItem, useProjectInventoryItems, useUpdateInventoryItem } from './inventoryItemsQueries';
 import type { InventoryItem, InventoryItemStatus } from '@/types/api';
@@ -91,7 +93,9 @@ function InventoryItemsWorkspace({projectId}:{projectId:number}) {
   const [oldPlate, setOldPlate] = useState('');
   const [newPlate, setNewPlate] = useState('');
   const [description, setDescription] = useState('');
+  const [columnValues, setColumnValues] = useState<ColumnFilterValues>({});
   const [createOpen, setCreateOpen] = useState(false);
+  const [bulkOpen, setBulkOpen] = useState(false);
   const [editing, setEditing] = useState<InventoryItem | null>(null);
   const [viewingId, setViewingId] = useState<number | undefined>();
   const [confirm, setConfirm] = useState<{ action: 'deactivate' | 'reactivate'; item: InventoryItem } | null>(null);
@@ -103,7 +107,20 @@ function InventoryItemsWorkspace({projectId}:{projectId:number}) {
     old_plate: oldPlate || undefined,
     new_plate: newPlate || undefined,
     description: description || undefined,
-  }), [description, newPlate, oldPlate, page, search, status]);
+    unit_text: columnValues.unit_text || undefined,
+    address_text: columnValues.address_text || undefined,
+    location_text: columnValues.location_text || undefined,
+    brand: columnValues.brand || undefined,
+    model: columnValues.model || undefined,
+    source: columnValues.source || undefined,
+    created_by_id: columnValues.created_by_id || undefined,
+  }), [columnValues, description, newPlate, oldPlate, page, search, status]);
+  // Mesmos filtros da lista para a exportação e para "todos do filtro" na avaliação em lote.
+  const listFilters = useMemo(() => {
+    const { page: _page, page_size: _size, ...rest } = params;
+    void _page; void _size;
+    return { ...rest, created_by_id: rest.created_by_id === undefined ? undefined : Number(rest.created_by_id) };
+  }, [params]);
   const query = useProjectInventoryItems(projectId, params);
   // Aba "Avaliação" do projeto: abre esta tela já no painel de avaliação (#avaliacao).
   const { hash } = useLocation();
@@ -122,8 +139,10 @@ function InventoryItemsWorkspace({projectId}:{projectId:number}) {
   const queryClient = useQueryClient();
   // "Exportar (Excel)" como no sistema anterior: dispara o export assíncrono de itens. Quem lê
   // avaliações recebe também as colunas da avaliação mais recente de cada item.
+  // Fotos da lista filtrada em ZIP (download direto, montado pelo servidor).
+  const imagesZip = useMutation({ mutationFn: () => inventoryItemsApi.downloadImagesZip(projectId, listFilters) });
   const exportItems = useMutation({
-    mutationFn: () => exportJobsApi.create(projectId, hasPermission('asset-valuations:read') ? 'inventory_items_valuation_xlsx' : 'inventory_items_xlsx'),
+    mutationFn: () => exportJobsApi.create(projectId, hasPermission('asset-valuations:read') ? 'inventory_items_valuation_xlsx' : 'inventory_items_xlsx', Object.values(listFilters).some((v) => v !== undefined) ? listFilters : undefined),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['export-jobs', projectId] }),
   });
 
@@ -177,7 +196,7 @@ function InventoryItemsWorkspace({projectId}:{projectId:number}) {
         action={hasPermission('inventory-items:create') ? <Button type="button" onClick={() => setCreateOpen(true)}><Plus size={17} /> Novo item</Button> : null}
       />
       <InventoryIndicators projectId={projectId} />
-      <PermissionGate permissions={['asset-valuations:read','inventory-items:read']}><ValuationBatchPanel projectId={projectId} selection={selection} currentItems={data?.items??[]} filters={{search:params.search,status:params.status,old_plate:params.old_plate,new_plate:params.new_plate,description:params.description}} onSelection={setSelection} onViewItem={setViewingId}/></PermissionGate>
+      <PermissionGate permissions={['asset-valuations:read','inventory-items:read']}><ValuationBatchPanel projectId={projectId} selection={selection} currentItems={data?.items??[]} filters={listFilters} onSelection={setSelection} onViewItem={setViewingId}/></PermissionGate>
       <DataPanel
         title="Itens inventariados"
         titleId="itens-inventariados"
@@ -188,11 +207,13 @@ function InventoryItemsWorkspace({projectId}:{projectId:number}) {
         overflowVisible
         extra={<>
           <ColumnsMenu hidden={hiddenColumns} onChange={(next) => { setHiddenColumns(next); saveHiddenColumns(next); }} />
+          {hasPermission('inventory-item-images:export-zip') && hasPermission('inventory-item-images:download') && hasPermission('inventory-item-images:read') ? <Button type="button" size="sm" variant="secondary" loading={imagesZip.isPending} onClick={() => imagesZip.mutate()}>Baixar fotos (ZIP)</Button> : null}
+          {hasPermission('inventory-items:bulk-update') ? <Button type="button" size="sm" variant="secondary" onClick={() => setBulkOpen(true)}>Editar em massa</Button> : null}
           {hasPermission('export-jobs:create') ? <Button type="button" size="sm" variant="secondary" disabled={exportItems.isPending} onClick={() => exportItems.mutate()}><Download size={15} /> Exportar (Excel)</Button> : null}
         </>}
       >
         <DataPanelFilters label="Filtros dos itens">
-          <SearchInput value={search} onChange={(value) => { setSearch(value); setPage(1); }} placeholder="Buscar (placa, descrição, marca, modelo, série)" />
+          <SearchInput value={search} onChange={(value) => { setSearch(value); setPage(1); }} placeholder="Buscar (placas, descrição, unidade, local, marca, modelo, série)" />
           <select className="h-10 rounded-md border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring" value={status} onChange={(event) => { setStatus(event.target.value as InventoryItemStatus | ''); setPage(1); }} aria-label="Filtrar por status">
             <option value="">Status: todos</option>
             {inventoryItemStatuses.map((itemStatus) => <option key={itemStatus} value={itemStatus}>{inventoryItemStatusLabels[itemStatus]}</option>)}
@@ -200,8 +221,12 @@ function InventoryItemsWorkspace({projectId}:{projectId:number}) {
           <input className="h-10 rounded-md border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring" value={oldPlate} onChange={(event) => { setOldPlate(event.target.value); setPage(1); }} placeholder="Placa antiga" />
           <input className="h-10 rounded-md border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring" value={newPlate} onChange={(event) => { setNewPlate(event.target.value); setPage(1); }} placeholder="Placa nova" />
           <input className="h-10 rounded-md border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring" value={description} onChange={(event) => { setDescription(event.target.value); setPage(1); }} placeholder="Descrição" />
+          {columnFilters.map((filter) => (
+            <ColumnValueFilter key={filter.param} projectId={projectId} column={filter.column} label={filter.label} value={columnValues[filter.param] ?? ''} onChange={(value) => { setColumnValues((current) => ({ ...current, [filter.param]: value || undefined })); setPage(1); }} />
+          ))}
         </DataPanelFilters>
         {exportItems.isSuccess ? <p role="status" className="border-b border-border px-5 py-2 text-sm">Exportação #{exportItems.data.id} solicitada. <Link className="font-semibold text-primary hover:underline" to={`/app/projects/${projectId}/export-jobs`}>Acompanhar e baixar em Exportações</Link></p> : null}
+        {imagesZip.isError ? <div className="px-5 py-2"><ErrorState message={(imagesZip.error as Error).message} /></div> : null}
         {exportItems.isError ? <div className="px-5 py-2"><ErrorState message={(exportItems.error as Error).message} /></div> : null}
         {query.isLoading ? <LoadingState /> : query.isError ? <ErrorState message={(query.error as Error).message} onRetry={() => void query.refetch()} /> : data ? (
           <>
@@ -210,6 +235,7 @@ function InventoryItemsWorkspace({projectId}:{projectId:number}) {
           </>
         ) : null}
       </DataPanel>
+      <BulkEditDrawer projectId={projectId} open={bulkOpen} onOpenChange={setBulkOpen} filters={listFilters} filtered={Object.values(listFilters).some((v) => v !== undefined)} />
       <DrawerForm open={createOpen} onOpenChange={setCreateOpen} title="Novo item">
         <InventoryItemForm busy={create.isPending} onSubmit={(payload) => create.mutate(payload, { onSuccess: () => setCreateOpen(false) })} />
       </DrawerForm>

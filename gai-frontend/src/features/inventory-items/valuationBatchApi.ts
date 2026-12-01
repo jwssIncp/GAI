@@ -6,6 +6,13 @@ export interface ValuationFilters {
   old_plate?: string;
   new_plate?: string;
   description?: string;
+  unit_text?: string;
+  address_text?: string;
+  location_text?: string;
+  brand?: string;
+  model?: string;
+  source?: string;
+  created_by_id?: number;
 }
 export interface ValuationSelection {
   kind: "ids" | "filters";

@@ -1,4 +1,5 @@
 import { STORAGE_SIGNER } from '../../../src/common/storage/storage-signer.port';
+import { unzipSync } from 'fflate';
 import { FakeStorage, TEST_OBJECT_CHECKSUM } from '../storage.fake';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -242,6 +243,75 @@ describe('Inventory Item Images (e2e)', () => {
         mime_type: 'image/jpeg',
         size_bytes: 100,
       })
+      .expect(409);
+  });
+
+  it('baixa as fotos dos itens da lista filtrada em ZIP, uma pasta por item, com auditoria', async () => {
+    const server = app.getHttpServer();
+    const auth = { Authorization: `Bearer ${orgAdminToken}` };
+    const project = (
+      await request(server)
+        .post('/api/v1/projects')
+        .set(auth)
+        .send({ organization_id: 1, company_id: 1, name: 'Fotos em ZIP' })
+        .expect(201)
+    ).body as ProjectResponseBody;
+    const items: number[] = [];
+    for (const body of [
+      { description: 'Mesa', new_plate: '10', unit_text: 'Matriz' },
+      { description: 'Cadeira', new_plate: '11', unit_text: 'Filial' },
+    ]) {
+      const item = (
+        await request(server)
+          .post(`/api/v1/projects/${project.id}/inventory-items`)
+          .set(auth)
+          .send(body)
+          .expect(201)
+      ).body as InventoryItemResponseBody;
+      items.push(item.id);
+      const upload = (
+        await request(server)
+          .post(
+            `/api/v1/projects/${project.id}/inventory-items/${item.id}/images/upload-url`,
+          )
+          .set(auth)
+          .send({
+            original_name: 'foto.jpg',
+            mime_type: 'image/jpeg',
+            size_bytes: 1024,
+            checksum: TEST_OBJECT_CHECKSUM,
+          })
+          .expect(201)
+      ).body as UploadUrlResponseBody;
+      app.get<FakeStorage>(STORAGE_SIGNER).put(upload.upload_url);
+      await request(server)
+        .post(
+          `/api/v1/projects/${project.id}/inventory-items/${item.id}/images/${upload.image.id}/confirm-upload`,
+        )
+        .set(auth)
+        .send({ checksum: TEST_OBJECT_CHECKSUM })
+        .expect(200);
+    }
+    const zip = await request(server)
+      .get(
+        `/api/v1/projects/${project.id}/inventory-item-images/zip?unit_text=Matriz`,
+      )
+      .set(auth)
+      .buffer(true)
+      .parse((res, cb) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (c: Buffer) => chunks.push(Buffer.from(c)));
+        res.on('end', () => cb(null, Buffer.concat(chunks)));
+      })
+      .expect(200);
+    expect(zip.headers['x-images']).toBe('1');
+    const files = Object.keys(unzipSync(new Uint8Array(zip.body as Buffer)));
+    expect(files).toEqual([`10 - Mesa #${items[0]}/foto.jpg`]);
+    await request(server)
+      .get(
+        `/api/v1/projects/${project.id}/inventory-item-images/zip?unit_text=Inexistente`,
+      )
+      .set(auth)
       .expect(409);
   });
 });

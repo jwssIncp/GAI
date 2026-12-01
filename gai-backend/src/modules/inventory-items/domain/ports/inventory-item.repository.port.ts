@@ -1,17 +1,12 @@
 import { InventoryItem } from '../entities/inventory-item';
 import { InventoryItemAuditOperation } from '../enums/inventory-item-audit-operation.enum';
-import { InventoryItemStatus } from '../enums/inventory-item-status.enum';
+import type { InventoryItemFilters } from '../../infrastructure/persistence/inventory-item-filters';
 
-export interface ListInventoryItemsParams {
+export interface ListInventoryItemsParams extends InventoryItemFilters {
   page: number;
   pageSize: number;
   organizationId?: number;
   projectId?: number;
-  status?: InventoryItemStatus;
-  oldPlate?: string;
-  newPlate?: string;
-  description?: string;
-  search?: string;
 }
 
 export interface InventoryItemAuditEntry {

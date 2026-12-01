@@ -5,4 +5,6 @@ export enum InventoryItemImageAuditOperation {
   DOWNLOAD_URL = 'DOWNLOAD_URL',
   /** Linked from a verified import-session file (mobile reconciliation). */
   IMPORT_LINK = 'IMPORT_LINK',
+  /** Foto incluída no ZIP de fotos do projeto. */
+  ZIP_DOWNLOAD = 'ZIP_DOWNLOAD',
 }

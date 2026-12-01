@@ -423,4 +423,191 @@ describe('Inventory Items (e2e)', () => {
     ).toBe(true);
     expect(after.find((i) => i.description === 'Mesa')?.in_catalog).toBe(false);
   });
+
+  it('filtros por coluna com valores distintos, célula vazia e técnico', async () => {
+    const project = await createProject('Filtros por coluna');
+    const server = app.getHttpServer();
+    const auth = { Authorization: `Bearer ${orgAdminToken}` };
+    const base = `/api/v1/projects/${project.id}/inventory-items`;
+    for (const body of [
+      { description: 'A', unit_text: 'Matriz', brand: 'Dell' },
+      { description: 'B', unit_text: 'Matriz' },
+      { description: 'C', unit_text: 'Filial', brand: 'HP' },
+    ])
+      await request(server).post(base).set(auth).send(body).expect(201);
+    const values = (
+      await request(server)
+        .get(`${base}/column-values?column=unit_text`)
+        .set(auth)
+        .expect(200)
+    ).body as {
+      values: { value: string | null; label: string; count: number }[];
+    };
+    expect(values.values).toEqual([
+      { value: 'Filial', label: 'Filial', count: 1 },
+      { value: 'Matriz', label: 'Matriz', count: 2 },
+    ]);
+    const brands = (
+      await request(server)
+        .get(`${base}/column-values?column=brand`)
+        .set(auth)
+        .expect(200)
+    ).body as {
+      values: { value: string | null; count: number }[];
+    };
+    expect(brands.values).toContainEqual({
+      value: null,
+      label: '(vazio)',
+      count: 1,
+    });
+    const tech = (
+      await request(server)
+        .get(`${base}/column-values?column=technician`)
+        .set(auth)
+        .expect(200)
+    ).body as {
+      values: { value: string; label: string; count: number }[];
+    };
+    expect(tech.values).toHaveLength(1);
+    expect(tech.values[0].count).toBe(3);
+    await request(server)
+      .get(`${base}/column-values?column=serial_number`)
+      .set(auth)
+      .expect(400);
+
+    const list = async (query: string) =>
+      (
+        (await request(server).get(`${base}?${query}`).set(auth).expect(200))
+          .body as InventoryItemListResponseBody
+      ).items
+        .map((i) => i.description)
+        .sort();
+    expect(await list('unit_text=Matriz')).toEqual(['A', 'B']);
+    expect(await list('brand=__empty__')).toEqual(['B']);
+    expect(await list('unit_text=Matriz&brand=Dell')).toEqual(['A']);
+    expect(await list(`created_by_id=${tech.values[0].value}`)).toEqual([
+      'A',
+      'B',
+      'C',
+    ]);
+    expect(await list('created_by_id=0')).toEqual([]);
+  });
+
+  it('edição em massa e renomear valor: prévia, confirmação com contagem, auditoria e itens desativados de fora', async () => {
+    const project = await createProject('Edicao em massa');
+    const server = app.getHttpServer();
+    const auth = { Authorization: `Bearer ${orgAdminToken}` };
+    const base = `/api/v1/projects/${project.id}/inventory-items`;
+    const ids: number[] = [];
+    for (const body of [
+      { description: 'A', unit_text: 'Sede antiga' },
+      { description: 'B', unit_text: 'Sede antiga' },
+      { description: 'C', unit_text: 'Filial' },
+      { description: 'D', unit_text: 'Sede antiga' },
+    ])
+      ids.push(
+        (
+          (await request(server).post(base).set(auth).send(body).expect(201))
+            .body as { id: number }
+        ).id,
+      );
+    await request(server)
+      .post(`${base}/${ids[3]}/deactivate`)
+      .set(auth)
+      .expect(200);
+    const rename = {
+      selection: { kind: 'filters', filters: { unit_text: 'Sede antiga' } },
+      field: 'unit_text',
+      value: 'Sede  nova ',
+    };
+
+    const preview = (
+      await request(server)
+        .post(`${base}/bulk-update`)
+        .set(auth)
+        .send({ ...rename, preview: true })
+        .expect(200)
+    ).body as { affected: number; updated: number };
+    expect(preview).toMatchObject({ affected: 2, updated: 0 });
+    // Prévia não grava.
+    const unit = async (id: number) =>
+      (
+        (await request(server).get(`${base}/${id}`).set(auth).expect(200))
+          .body as { unit_text: string }
+      ).unit_text;
+    expect(await unit(ids[0])).toBe('Sede antiga');
+    // Contagem diferente da prévia: recusa.
+    await request(server)
+      .post(`${base}/bulk-update`)
+      .set(auth)
+      .send({ ...rename, preview: false, expected_count: 3 })
+      .expect(409);
+    const done = (
+      await request(server)
+        .post(`${base}/bulk-update`)
+        .set(auth)
+        .send({ ...rename, preview: false, expected_count: 2 })
+        .expect(200)
+    ).body as { updated: number };
+    expect(done.updated).toBe(2);
+    expect(await unit(ids[0])).toBe('Sede nova');
+    expect(await unit(ids[2])).toBe('Filial');
+    expect(await unit(ids[3])).toBe('Sede antiga');
+    const history = (
+      await request(server)
+        .get(`${base}/${ids[0]}/history`)
+        .set(auth)
+        .expect(200)
+    ).body as { items: { changes: Record<string, unknown> }[] };
+    expect(history.items[0].changes).toMatchObject({
+      unit_text: { before: 'Sede antiga', after: 'Sede nova' },
+      bulk_update: { after: true },
+    });
+
+    // Por IDs, situação só entre as operacionais; campo fora da lista é recusado.
+    await request(server)
+      .post(`${base}/bulk-update`)
+      .set(auth)
+      .send({
+        selection: { kind: 'ids', ids: [ids[0], ids[2]] },
+        field: 'status',
+        value: 'inactive',
+        preview: true,
+      })
+      .expect(400);
+    await request(server)
+      .post(`${base}/bulk-update`)
+      .set(auth)
+      .send({
+        selection: { kind: 'ids', ids: [ids[0]] },
+        field: 'new_plate',
+        value: '1',
+        preview: true,
+      })
+      .expect(400);
+    const status = (
+      await request(server)
+        .post(`${base}/bulk-update`)
+        .set(auth)
+        .send({
+          selection: { kind: 'ids', ids: [ids[0], ids[2]] },
+          field: 'status',
+          value: 'divergent',
+          preview: false,
+          expected_count: 2,
+        })
+        .expect(200)
+    ).body as { updated: number };
+    expect(status.updated).toBe(2);
+    await request(server)
+      .post(`${base}/bulk-update`)
+      .set(auth)
+      .send({
+        selection: { kind: 'ids', ids: [ids[0]] },
+        field: 'description',
+        value: '  ',
+        preview: true,
+      })
+      .expect(400);
+  });
 });

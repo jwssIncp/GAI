@@ -272,7 +272,15 @@ Estas funcionalidades não existem no sistema antigo:
    - **Feito, item 8:** botão **Baixar modelo** na importação contábil. A planilha tem uma linha de exemplo e uma aba de instruções, e é aceita pela própria importação.
    - **Feito, item 9:** **histórico de alterações** no detalhe do item (quem, o quê antes e depois, quando), com a permissão nova `inventory-items:history`.
    - **Permissões novas:** o sync acrescenta as chaves ao catálogo, mas não as dá a nenhum perfil existente. Os administradores precisam marcá-las em Perfis e acessos.
-   - **Pendente:** itens 3, 4, 5 e 10.
+   - **Feito, item 3:** filtros por coluna na lista de itens (unidade, endereço, localização, marca, modelo, fonte e técnico), com os valores existentes, a quantidade de cada um e a opção "(vazio)". A exportação de itens e o "todos do filtro" da avaliação em lote passaram a usar exatamente os mesmos filtros da lista. Antes, a avaliação em lote tinha filtros próprios que já divergiam da lista. O job de exportação guarda os filtros (migration aditiva `1796500000001`, coluna `item_filters`).
+   - **Feito, item 4:** botão **Editar em massa** com dois modos: os itens do filtro atual, ou **Renomear valor** de uma coluna. Tem lista fechada de campos, prévia obrigatória com o número de itens, confirmação recusada se o número mudou, até 5.000 itens, itens desativados de fora, auditoria por item, nova versão para o app e a permissão nova `inventory-items:bulk-update`.
+   - **Feito, item 5:** botão **Baixar fotos (ZIP)** com os filtros da lista. Uma pasta por item ("placa - descrição #id"), até 10.000 fotos e auditoria de cada foto. Tem a permissão nova `inventory-item-images:export-zip`, além da leitura e do download de imagens.
+     - Mudança em relação à proposta: o ZIP não é uma exportação em segundo plano. As exportações ficam guardadas no banco, com limite de 16 MB, o que não serve para fotos. O ZIP é montado enquanto é baixado, lendo uma foto por vez do armazenamento, no mesmo padrão do ZIP de comprovantes das despesas.
+   - **Feito, item 10:** backup diário dos projetos em rascunho, ativos ou pausados, a partir das 02:00 de Brasília (`PROJECT_BACKUP_HOUR`). Cria a exportação "backup do projeto" como Sistema, e o arquivo aparece em Exportações por 30 dias (`PROJECT_BACKUP_RETENTION_DAYS`). Desliga com `PROJECT_BACKUP_DAILY=false`. Não repete o mesmo projeto no mesmo dia, mesmo com várias instâncias da API.
+     - Do sistema antigo não foi copiado o defeito em que só os últimos 500 itens ficavam no backup. Também não foi copiada a guarda sem prazo, que acumula arquivos para sempre.
+     - **Atenção:** cada backup fica no banco, com limite de 16 MB por arquivo. Um projeto maior que isso falha no backup, que fica registrado como falha em Exportações.
+   - **Permissões novas deste lote:** `inventory-items:history`, `inventory-accounting-items:link`, `inventory-items:bulk-update` e `inventory-item-images:export-zip`. O sync as acrescenta ao catálogo sem dar a nenhum perfil, então os administradores precisam marcá-las em Perfis e acessos.
+   - **Não verificado:** a migration `1796500000001` só foi validada no SQLite dos testes, não no MySQL. Nada foi conferido no navegador.
 
 ---
 
