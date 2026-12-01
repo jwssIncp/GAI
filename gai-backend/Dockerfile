@@ -1,6 +1,9 @@
 FROM node:24-alpine AS deps
 WORKDIR /app
-RUN apk add --no-cache libc6-compat
+# python3/make/g++: o sqlite3 (só testes) compila se não achar binário pronto para Alpine;
+# py3-setuptools traz o distutils que o node-gyp antigo do sqlite3 exige.
+# Ficam só neste estágio; a imagem de produção parte de outra base.
+RUN apk add --no-cache libc6-compat python3 py3-setuptools make g++
 COPY package.json package-lock.json ./
 COPY vendor ./vendor
 RUN npm ci
