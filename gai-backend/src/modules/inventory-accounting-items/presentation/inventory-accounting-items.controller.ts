@@ -8,6 +8,7 @@ import {
   Post,
   Query,
   Req,
+  Res,
   UploadedFile,
   UseGuards,
   UseInterceptors,
@@ -24,7 +25,8 @@ import {
   ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
+import * as XLSX from 'xlsx';
 import { RequirePermissions } from '../../auth/presentation/decorators/require-permissions.decorator';
 import { PermissionsGuard } from '../../auth/presentation/guards/permissions.guard';
 import {
@@ -33,6 +35,7 @@ import {
 } from '../../auth/presentation/guards/session-auth.guard';
 import {
   ClassifyAccountingItemsDto,
+  LinkInventoryItemDto,
   UpdateInventoryAccountingItemDto,
 } from '../application/dto/inventory-accounting-item-inputs';
 import {
@@ -52,6 +55,9 @@ interface AuthenticatedRequest extends Request {
   user?: AuthenticatedUser;
 }
 
+/** Tamanho máximo do XLSX enviado (base contábil e observações físicas). */
+const XLSX_IMPORT_MAX_BYTES = 20 * 1024 * 1024;
+
 @ApiTags('Inventory Accounting Items')
 @ApiBearerAuth()
 @Controller('projects/:projectId')
@@ -62,7 +68,9 @@ export class InventoryAccountingItemsController {
   @Post('accounting-imports')
   @HttpCode(201)
   @RequirePermissions('inventory-accounting-items:import')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: XLSX_IMPORT_MAX_BYTES } }),
+  )
   @ApiOperation({ summary: 'Importar base contabil XLSX' })
   @ApiParam({ name: 'projectId', type: 'integer', format: 'int64' })
   @ApiConsumes('multipart/form-data')
@@ -93,6 +101,83 @@ export class InventoryAccountingItemsController {
     @Req() req: AuthenticatedRequest,
   ) {
     return this.service.listBatches(projectId, query, this.toActor(req));
+  }
+
+  @Get('accounting-imports/template')
+  @RequirePermissions('inventory-accounting-items:import')
+  @ApiOperation({ summary: 'Baixar o modelo de planilha da base contábil' })
+  downloadTemplate(@Res() res: Response) {
+    // Cabeçalhos legíveis: a importação remove acentos e troca espaços por _,
+    // então "Descrição 01" vira descricao_01 e assim por diante.
+    const headers = [
+      'Placa',
+      'Descrição 01',
+      'Descrição conta contábil',
+      'Localização',
+      'Data aquisição',
+      'Valor aquisição',
+      'Valor residual',
+      'Cód base',
+      'Código investor',
+      'Número série',
+      'Obs 1',
+      'Obs 2',
+      'Status',
+    ];
+    const example = [
+      '000123',
+      'Cadeira giratória',
+      'Móveis e utensílios',
+      'Sala 10',
+      '2024-01-15',
+      '1250.00',
+      '800.00',
+      'BASE-1',
+      'INV-1',
+      '',
+      '',
+      '',
+      '',
+    ];
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(
+      workbook,
+      XLSX.utils.aoa_to_sheet([headers, example]),
+      'Base contábil',
+    );
+    XLSX.utils.book_append_sheet(
+      workbook,
+      XLSX.utils.aoa_to_sheet([
+        ['Coluna', 'Como preencher'],
+        [
+          'Placa',
+          'Placa do bem na base do cliente. Placa, cód base e código investor identificam o bem na reimportação.',
+        ],
+        ['Descrição 01', 'Descrição do bem.'],
+        ['Data aquisição', 'Data no formato AAAA-MM-DD (ou data do Excel).'],
+        [
+          'Valor aquisição / Valor residual',
+          'Número com ponto decimal e até 2 casas, sem R$ (ex.: 1250.00).',
+        ],
+        [
+          'Status',
+          'Opcional: pending, divergent, not_found ou ignored. Vazio mantém a situação atual na reimportação.',
+        ],
+        [
+          'Outras colunas',
+          'Colunas não listadas são guardadas como informação extra do bem.',
+        ],
+        [
+          'Limites',
+          'Até 20 MB e 100.000 linhas por arquivo. Apague a linha de exemplo antes de importar.',
+        ],
+      ]),
+      'Instruções',
+    );
+    return res
+      .type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+      .attachment('modelo-base-contabil.xlsx')
+      .send(XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' }));
   }
 
   @Get('accounting-imports/:batchId')
@@ -168,6 +253,47 @@ export class InventoryAccountingItemsController {
     @Req() req: AuthenticatedRequest,
   ) {
     return this.service.updateItem(projectId, id, dto, this.toActor(req));
+  }
+
+  @Post('inventory-accounting-items/:id/link')
+  @HttpCode(200)
+  @RequirePermissions('inventory-accounting-items:link')
+  @ApiOperation({
+    summary: 'Vincular manualmente a um item inventariado (1 para 1)',
+  })
+  @ApiOkResponse({ type: InventoryAccountingItemResponseDto })
+  async link(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: LinkInventoryItemDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.service.linkInventoryItem(
+      projectId,
+      id,
+      dto.inventory_item_id,
+      this.toActor(req),
+    );
+  }
+
+  @Post('inventory-accounting-items/:id/unlink')
+  @HttpCode(200)
+  @RequirePermissions('inventory-accounting-items:link')
+  @ApiOperation({
+    summary: 'Desfazer o vínculo manual com o item inventariado',
+  })
+  @ApiOkResponse({ type: InventoryAccountingItemResponseDto })
+  async unlink(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.service.linkInventoryItem(
+      projectId,
+      id,
+      null,
+      this.toActor(req),
+    );
   }
 
   @Post('inventory-accounting-items/:id/deactivate')

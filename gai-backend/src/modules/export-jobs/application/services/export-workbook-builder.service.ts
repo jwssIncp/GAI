@@ -1,4 +1,5 @@
 import { applyFormats, type CellFormat } from './export-cell-format';
+import { applyInventoryItemFilters } from '../../../inventory-items/infrastructure/persistence/inventory-item-filters';
 import { Injectable } from '@nestjs/common';
 import {
   ValuationBatchRow,
@@ -465,6 +466,7 @@ export class ExportWorkbookBuilderService {
         'Item externo ID',
         'Sequencia',
         'Placa antiga',
+        'Placa antiga 2',
         'Placa nova',
         'Unidade',
         'Endereço',
@@ -524,6 +526,7 @@ export class ExportWorkbookBuilderService {
       item.externalItemId,
       item.sequence,
       item.oldPlate,
+      item.oldPlate2,
       item.newPlate,
       item.unitText,
       item.addressText,
@@ -862,6 +865,8 @@ export class ExportWorkbookBuilderService {
         organizationId: job.organizationId,
       })
       .orderBy('item.id', 'ASC');
+    // Exportação de itens pedida da lista filtrada: mesmos filtros da tela.
+    if (job.itemFilters) applyInventoryItemFilters(query, job.itemFilters);
     return this.loadWithLimit(
       this.withDeleted(query, includeDeleted),
       rowLimit,

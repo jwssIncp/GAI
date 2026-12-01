@@ -1,12 +1,13 @@
 import { z } from 'zod';
 import type { InventoryPendingIssueSeverity, InventoryPendingIssueStatus, InventoryPendingIssueType } from '@/types/api';
 
-export const pendingIssueTypes = ['missing_plate', 'accounting_item_not_found', 'physical_item_without_accounting_match', 'plate_divergence', 'description_divergence', 'location_divergence', 'duplicated_item', 'manual_issue', 'other'] as const;
+export const pendingIssueTypes = ['missing_plate', 'plate_gap', 'accounting_item_not_found', 'physical_item_without_accounting_match', 'plate_divergence', 'description_divergence', 'location_divergence', 'duplicated_item', 'manual_issue', 'other'] as const;
 export const pendingIssueStatuses = ['open', 'in_review', 'resolved', 'ignored', 'cancelled'] as const;
 export const pendingIssueSeverities = ['low', 'medium', 'high', 'critical'] as const;
 
 export const pendingIssueTypeLabels: Record<InventoryPendingIssueType, string> = {
-  missing_plate: 'Furo de placa',
+  missing_plate: 'Item sem placa',
+  plate_gap: 'Furo de placa',
   accounting_item_not_found: 'Item contábil não encontrado',
   physical_item_without_accounting_match: 'Item físico sem base contábil',
   plate_divergence: 'Divergência de placa',

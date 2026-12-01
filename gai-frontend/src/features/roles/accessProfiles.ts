@@ -24,7 +24,7 @@ const resources: Record<string, string> = {
 };
 const actions: Record<string, string> = {
   read: 'Consultar', write: 'Criar e atualizar', create: 'Criar', update: 'Atualizar', edit: 'Editar',
-  activate: 'Ativar', deactivate: 'Desativar', reactivate: 'Reativar', delete: 'Excluir',
+  activate: 'Ativar', deactivate: 'Desativar', reactivate: 'Reativar', history: 'Histórico de alterações', delete: 'Excluir',
   approve: 'Aprovar', reject: 'Rejeitar', cancel: 'Cancelar', archive: 'Arquivar', finish: 'Finalizar',
   pause: 'Pausar', resume: 'Retomar', block: 'Bloquear', unblock: 'Desbloquear',
   assign: 'Vincular', remove: 'Remover vínculo', import: 'Importar', export: 'Exportar', 'export-errors': 'Consultar erros da importação',
@@ -34,7 +34,7 @@ const actions: Record<string, string> = {
   reinventory: 'Solicitar reinventário', 'batch-create': 'Criar em lote', amend: 'Aditar',
   'configure-prices': 'Configurar preços', receive: 'Registrar recebimento', reverse: 'Estornar',
   classify: 'Classificar', configure: 'Configurar', adjust: 'Ajustar', periods: 'Gerenciar períodos', templates: 'Gerenciar modelos',
-  upload: 'Anexar',
+  upload: 'Anexar', 'bulk-update': 'Alterar em massa', 'export-zip': 'Baixar em ZIP', link: 'Vincular manualmente',
   simulate: 'Simular venda', reopen: 'Reabrir para edição', 'revert-payment': 'Voltar pago para em aberto', reschedule: 'Alterar datas',
 };
 /** Rótulos de ação que dependem do recurso (a mesma ação significa coisas diferentes). */

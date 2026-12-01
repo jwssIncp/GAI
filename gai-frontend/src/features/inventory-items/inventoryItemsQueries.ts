@@ -12,7 +12,7 @@ export const inventoryItemKeys = {
   images: (projectId: number, itemId?: number) => [...inventoryItemKeys.project(projectId), 'images', itemId] as const,
 };
 
-export function useProjectInventoryItems(projectId: number, params: PageParams & { old_plate?: string; new_plate?: string; description?: string }) {
+export function useProjectInventoryItems(projectId: number, params: PageParams & { old_plate?: string; new_plate?: string; description?: string; unit_text?: string; address_text?: string; location_text?: string; brand?: string; model?: string; source?: string; created_by_id?: string }) {
   return useQuery({ queryKey: inventoryItemKeys.list(projectId, params), queryFn: () => inventoryItemsApi.listByProject(projectId, params), enabled: Number.isFinite(projectId) });
 }
 

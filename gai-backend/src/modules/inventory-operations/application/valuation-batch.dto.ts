@@ -22,6 +22,14 @@ export class ValuationFiltersDto {
   @IsOptional() @IsString() @MaxLength(100) old_plate?: string;
   @IsOptional() @IsString() @MaxLength(100) new_plate?: string;
   @IsOptional() @IsString() @MaxLength(255) description?: string;
+  // Filtros por coluna da lista de itens (mesmo significado; __empty__ = vazio).
+  @IsOptional() @IsString() @MaxLength(255) unit_text?: string;
+  @IsOptional() @IsString() @MaxLength(255) address_text?: string;
+  @IsOptional() @IsString() @MaxLength(255) location_text?: string;
+  @IsOptional() @IsString() @MaxLength(255) brand?: string;
+  @IsOptional() @IsString() @MaxLength(255) model?: string;
+  @IsOptional() @IsString() @MaxLength(255) source?: string;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) created_by_id?: number;
 }
 export class ValuationSelectionDto {
   @IsIn(['ids', 'filters']) kind!: 'ids' | 'filters';

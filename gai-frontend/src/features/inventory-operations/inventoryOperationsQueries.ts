@@ -29,6 +29,8 @@ function invalidateInventoryProject(client: QueryClient, projectId: number) {
   return Promise.all([
     client.invalidateQueries({ queryKey: inventoryOperationKeys.project(projectId) }),
     client.invalidateQueries({ queryKey: projectKeys.dashboard(projectId) }),
+    // A consolidação marca o item contábil como conciliado.
+    client.invalidateQueries({ queryKey: ['accounting-items', 'project', projectId] }),
   ]);
 }
 

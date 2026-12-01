@@ -1,3 +1,4 @@
+import { ExpectedVersionField } from '../../common/validation/expected-version';
 import { Transform, Type } from 'class-transformer';
 import {
   IsBoolean,
@@ -22,6 +23,10 @@ const bool = ({ value }: { value: unknown }) =>
       : value;
 
 export class AssetTagOrderInputDto {
+  /** Só na edição: versão que a tela tinha ao abrir a linha. */
+  @ExpectedVersionField()
+  expected_updated_at?: string;
+
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) project_id?: number;
   @IsOptional() @IsString() @MaxLength(60) proposal_number?: string | null;
   @IsOptional() @Matches(DATE) ordered_on?: string;

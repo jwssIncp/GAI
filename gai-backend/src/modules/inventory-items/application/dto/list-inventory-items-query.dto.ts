@@ -59,4 +59,45 @@ export class ListInventoryItemsQueryDto {
   @IsOptional()
   @IsString()
   search?: string;
+
+  @ApiPropertyOptional({ description: 'Unidade exata (__empty__ = vazia)' })
+  @IsOptional()
+  @IsString()
+  unit_text?: string;
+
+  @ApiPropertyOptional({ description: 'Endereço exato (__empty__ = vazio)' })
+  @IsOptional()
+  @IsString()
+  address_text?: string;
+
+  @ApiPropertyOptional({ description: 'Localização exata (__empty__ = vazia)' })
+  @IsOptional()
+  @IsString()
+  location_text?: string;
+
+  @ApiPropertyOptional({ description: 'Marca exata (__empty__ = vazia)' })
+  @IsOptional()
+  @IsString()
+  brand?: string;
+
+  @ApiPropertyOptional({ description: 'Modelo exato (__empty__ = vazio)' })
+  @IsOptional()
+  @IsString()
+  model?: string;
+
+  @ApiPropertyOptional({
+    description: 'Fonte de consulta exata (__empty__ = vazia)',
+  })
+  @IsOptional()
+  @IsString()
+  source?: string;
+
+  @ApiPropertyOptional({
+    description: 'Técnico (usuário que registrou o item); 0 = sem técnico',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  created_by_id?: number;
 }

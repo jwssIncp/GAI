@@ -59,7 +59,9 @@ export function AssetTagsPage() {
     },
   });
   const save = async (id: number, payload: AssetTagInput) => {
-    await assetTagsApi.update(id, payload);
+    // Envia a versão da linha: se outra pessoa mudou o pedido, a API devolve 409.
+    const current = query.data?.items.find((item) => item.id === id);
+    await assetTagsApi.update(id, { ...payload, expected_updated_at: current?.updated_at });
     await cache.invalidateQueries({ queryKey: assetTagsKeys.all });
   };
   const setFilter = <K extends keyof AssetTagFilters>(key: K, value: string) =>

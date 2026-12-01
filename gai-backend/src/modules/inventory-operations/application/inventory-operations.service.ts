@@ -32,6 +32,11 @@ import { ProjectFieldAgentStatus } from '../../field-agents/domain/enums/project
 import { ProjectFieldAgentEntity } from '../../field-agents/infrastructure/persistence/project-field-agent.entity';
 import { InventoryAccountingItemEntity } from '../../inventory-accounting-items/infrastructure/persistence/inventory-accounting-item.entity';
 import { InventoryItemEntity } from '../../inventory-items/infrastructure/persistence/inventory-item.entity';
+import { InventoryItemAuditLogEntity } from '../../inventory-items/infrastructure/persistence/inventory-item-audit-log.entity';
+import { InventoryItemStatus } from '../../inventory-items/domain/enums/inventory-item-status.enum';
+import { InventoryAccountingItemAuditLogEntity } from '../../inventory-accounting-items/infrastructure/persistence/inventory-accounting-item-audit-log.entity';
+import { InventoryAccountingItemStatus } from '../../inventory-accounting-items/domain/enums/inventory-accounting-item-status.enum';
+import { InventoryAccountingItemAuditOperation } from '../../inventory-accounting-items/domain/enums/inventory-accounting-item-audit-operation.enum';
 import { InventoryItemImageScopeService } from '../../inventory-item-images/application/services/inventory-item-image-scope.service';
 import { ProjectEntity } from '../../projects/infrastructure/persistence/project.entity';
 import {
@@ -41,6 +46,7 @@ import {
   InventorySessionStatus,
   PlateEvidenceSource,
   ReconciliationStatus,
+  ConsolidationDecision,
 } from '../domain/inventory-operation.enums';
 import {
   AssetValuationEntity,
@@ -1180,6 +1186,40 @@ export class InventoryOperationsService {
         code: 'RECONCILIATION_ALREADY_CONSOLIDATED',
         message: 'Esta conciliação já foi consolidada.',
       });
+    // Um mesmo bem (físico ou contábil) só entra em uma consolidação aceita
+    // ou corrigida no projeto, mesmo que a conciliação seja rodada de novo.
+    if (
+      dto.decision !== ConsolidationDecision.REJECTED &&
+      (reconciliation.inventoryItemId || reconciliation.accountingItemId)
+    ) {
+      const qb = manager
+        .getRepository(InventoryConsolidationEntity)
+        .createQueryBuilder('c')
+        .innerJoin(
+          InventoryReconciliationEntity,
+          'r',
+          'r.id = c.reconciliationId',
+        )
+        .where('c.projectId = :projectId', { projectId })
+        .andWhere('c.decision <> :rejected', {
+          rejected: ConsolidationDecision.REJECTED,
+        });
+      const sameItem: string[] = [];
+      if (reconciliation.inventoryItemId)
+        sameItem.push('c.inventoryItemId = :inventoryItemId');
+      if (reconciliation.accountingItemId)
+        sameItem.push('r.accountingItemId = :accountingItemId');
+      qb.andWhere(`(${sameItem.join(' OR ')})`, {
+        inventoryItemId: reconciliation.inventoryItemId,
+        accountingItemId: reconciliation.accountingItemId,
+      });
+      if (await qb.getExists())
+        throw new ConflictException({
+          code: 'ITEM_ALREADY_CONSOLIDATED',
+          message:
+            'Este bem já faz parte de outra consolidação aceita neste projeto.',
+        });
+    }
     const entity = await manager
       .getRepository(InventoryConsolidationEntity)
       .save({
@@ -1205,6 +1245,13 @@ export class InventoryOperationsService {
       'CREATE',
       actor.id,
       { reconciliation_id: reconciliationId, decision: dto.decision },
+    );
+    await this.markAccountingItemMatched(
+      manager,
+      project,
+      reconciliation,
+      dto.decision,
+      actor,
     );
     return this.consolidationResponse(entity);
   }
@@ -1290,7 +1337,115 @@ export class InventoryOperationsService {
         batch_operation_id: batchId,
       },
     );
+    await this.applyValuationToItem(manager, item, entity, actor);
     return entity;
+  }
+
+  /**
+   * A avaliação é a fonte do valor do bem: grava valor novo e usado no item (só os
+   * informados) e marca como avaliado o item que ainda estava pendente. Situações
+   * de problema (divergente, não encontrado, duplicado) não são apagadas pela
+   * avaliação. A fonte e a data ficam na avaliação, que é o histórico do item.
+   */
+  private async applyValuationToItem(
+    manager: EntityManager,
+    item: InventoryItemEntity,
+    valuation: AssetValuationEntity,
+    actor: InventoryOperationActor,
+  ) {
+    const changes: Record<string, { before: unknown; after: unknown }> = {};
+    const money = (value: string | null) =>
+      value == null ? null : Number(value).toFixed(2);
+    if (
+      valuation.newValue != null &&
+      money(item.newValue) !== money(valuation.newValue)
+    ) {
+      changes.new_value = { before: item.newValue, after: valuation.newValue };
+      item.newValue = valuation.newValue;
+    }
+    if (
+      valuation.usedValue != null &&
+      money(item.usedValue) !== money(valuation.usedValue)
+    ) {
+      changes.used_value = {
+        before: item.usedValue,
+        after: valuation.usedValue,
+      };
+      item.usedValue = valuation.usedValue;
+    }
+    if (item.status === InventoryItemStatus.PENDING) {
+      changes.status = {
+        before: item.status,
+        after: InventoryItemStatus.EVALUATED,
+      };
+      item.status = InventoryItemStatus.EVALUATED;
+    }
+    if (!Object.keys(changes).length) return;
+    item.updatedById = actor.id;
+    await manager.getRepository(InventoryItemEntity).save(item);
+    await manager.getRepository(InventoryItemAuditLogEntity).save({
+      inventoryItemId: item.id,
+      organizationId: item.organizationId,
+      projectId: item.projectId,
+      operation: 'VALUATION',
+      performedBy: actor.id,
+      changes: {
+        ...changes,
+        asset_valuation_id: { before: null, after: valuation.id },
+      },
+    });
+  }
+
+  /**
+   * Consolidar um par físico × contábil (aceito ou corrigido) marca o item contábil
+   * como conciliado, para o painel contar certo e a sobra contábil não poder ser
+   * classificada num item que já tem par. Rejeição e sobras não mudam nada.
+   */
+  private async markAccountingItemMatched(
+    manager: EntityManager,
+    project: ProjectEntity,
+    reconciliation: InventoryReconciliationEntity,
+    decision: ConsolidationDecision,
+    actor: InventoryOperationActor,
+  ) {
+    if (
+      decision === ConsolidationDecision.REJECTED ||
+      !reconciliation.inventoryItemId ||
+      !reconciliation.accountingItemId ||
+      ![
+        ReconciliationStatus.MATCHED,
+        ReconciliationStatus.PLATE_DIVERGENCE,
+      ].includes(reconciliation.status)
+    )
+      return;
+    const repository = manager.getRepository(InventoryAccountingItemEntity);
+    const accounting = await repository.findOne({
+      where: {
+        id: reconciliation.accountingItemId,
+        projectId: project.id,
+        organizationId: project.organizationId,
+      },
+    });
+    if (
+      !accounting ||
+      accounting.status === InventoryAccountingItemStatus.MATCHED ||
+      accounting.status === InventoryAccountingItemStatus.INACTIVE
+    )
+      return;
+    const before = accounting.status;
+    accounting.status = InventoryAccountingItemStatus.MATCHED;
+    await repository.save(accounting);
+    await manager.getRepository(InventoryAccountingItemAuditLogEntity).save({
+      inventoryAccountingItemId: accounting.id,
+      organizationId: project.organizationId,
+      projectId: project.id,
+      operation: InventoryAccountingItemAuditOperation.UPDATE,
+      performedBy: actor.id,
+      changes: {
+        status: { before, after: InventoryAccountingItemStatus.MATCHED },
+        reconciliation_id: { before: null, after: reconciliation.id },
+      },
+    });
   }
 
   async listValuations(

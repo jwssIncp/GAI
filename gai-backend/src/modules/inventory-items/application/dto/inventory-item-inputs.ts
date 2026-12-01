@@ -1,7 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
-  IsEnum,
+  IsIn,
   IsInt,
   IsObject,
   IsOptional,
@@ -11,8 +11,22 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import { ExpectedVersionField } from '../../../../common/validation/expected-version';
 import { JsonRecord } from '../../domain/entities/inventory-item';
 import { InventoryItemStatus } from '../../domain/enums/inventory-item-status.enum';
+
+/**
+ * Situações que podem ser escolhidas ao cadastrar ou editar um item.
+ * Desativar tem rota e permissão próprias; "removido" é definido pela
+ * importação. Nenhum dos dois pode chegar pelo formulário.
+ */
+export const EDITABLE_INVENTORY_ITEM_STATUSES = [
+  InventoryItemStatus.PENDING,
+  InventoryItemStatus.EVALUATED,
+  InventoryItemStatus.DIVERGENT,
+  InventoryItemStatus.NOT_FOUND,
+  InventoryItemStatus.DUPLICATED,
+] as const;
 
 export const MONEY_PATTERN = /^\d{1,13}(\.\d{1,2})?$/;
 
@@ -34,6 +48,12 @@ export class InventoryItemFieldsDto {
   @IsString()
   @MaxLength(100)
   old_plate?: string | null;
+
+  @ApiPropertyOptional({ maxLength: 100, nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  old_plate_2?: string | null;
 
   @ApiPropertyOptional({ maxLength: 100, nullable: true })
   @IsOptional()
@@ -117,9 +137,11 @@ export class InventoryItemFieldsDto {
   @Matches(MONEY_PATTERN)
   new_value?: string | null;
 
-  @ApiPropertyOptional({ enum: InventoryItemStatus })
+  @ApiPropertyOptional({ enum: EDITABLE_INVENTORY_ITEM_STATUSES })
   @IsOptional()
-  @IsEnum(InventoryItemStatus)
+  @IsIn(EDITABLE_INVENTORY_ITEM_STATUSES, {
+    message: 'Situação inválida. Para desativar o item, use a ação Desativar.',
+  })
   status?: InventoryItemStatus;
 
   @ApiPropertyOptional({
@@ -134,4 +156,7 @@ export class InventoryItemFieldsDto {
 
 export class CreateInventoryItemDto extends InventoryItemFieldsDto {}
 
-export class UpdateInventoryItemDto extends InventoryItemFieldsDto {}
+export class UpdateInventoryItemDto extends InventoryItemFieldsDto {
+  @ExpectedVersionField()
+  expected_updated_at?: string;
+}

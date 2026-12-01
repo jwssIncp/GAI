@@ -9,6 +9,8 @@ export interface InventoryItemProps {
   externalItemId: string | null;
   sequence: string | null;
   oldPlate: string | null;
+  /** Segunda placa antiga (modelo 2 do sistema anterior). */
+  oldPlate2: string | null;
   newPlate: string | null;
   unitText: string | null;
   addressText: string | null;
@@ -66,6 +68,7 @@ export class InventoryItem {
         | 'externalItemId'
         | 'sequence'
         | 'oldPlate'
+        | 'oldPlate2'
         | 'newPlate'
         | 'unitText'
         | 'addressText'
@@ -92,7 +95,10 @@ export class InventoryItem {
     const changes: Record<string, { before: unknown; after: unknown }> = {};
     for (const [propKey, columnKey] of Object.entries(this.columnMap())) {
       const key = propKey as keyof InventoryItemProps;
-      if (!(key in fields)) {
+      if (
+        !(key in fields) ||
+        fields[key as keyof typeof fields] === undefined
+      ) {
         continue;
       }
       const next = fields[key as keyof typeof fields];
@@ -156,6 +162,7 @@ export class InventoryItem {
       externalItemId: 'external_item_id',
       sequence: 'sequence',
       oldPlate: 'old_plate',
+      oldPlate2: 'old_plate_2',
       newPlate: 'new_plate',
       unitText: 'unit_text',
       addressText: 'address_text',

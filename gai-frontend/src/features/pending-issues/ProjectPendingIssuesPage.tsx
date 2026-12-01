@@ -103,7 +103,7 @@ export function ProjectPendingIssuesPage() {
         <div className="flex items-center gap-1">
           <Button type="button" variant="ghost" aria-label="Visualizar pendência" onClick={() => setViewingId(issue.id)}><Eye size={16} /></Button>
           <PermissionGate permissions={['inventory-pending-issues:update']}>
-            <Button type="button" variant="ghost" aria-label="Editar pendência" onClick={() => setEditing(issue)}><Pencil size={16} /></Button>
+            <Button type="button" variant="ghost" aria-label="Editar pendência" disabled={issue.status !== 'open' && issue.status !== 'in_review'} title={issue.status !== 'open' && issue.status !== 'in_review' ? 'Pendência encerrada não pode ser editada' : undefined} onClick={() => setEditing(issue)}><Pencil size={16} /></Button>
           </PermissionGate>
           <PermissionGate permissions={['inventory-pending-issues:resolve']}>
             <Button type="button" variant="ghost" aria-label="Resolver pendência" disabled={issue.status === 'resolved'} onClick={() => setResolving(issue)}><CheckCircle2 size={16} /></Button>
@@ -159,8 +159,9 @@ export function ProjectPendingIssuesPage() {
       <DrawerForm open={createOpen} onOpenChange={setCreateOpen} title="Nova pendência">
         <PendingIssueForm projectId={projectId} busy={create.isPending} onSubmit={(payload) => create.mutate(payload as Parameters<typeof create.mutate>[0], { onSuccess: () => setCreateOpen(false) })} />
       </DrawerForm>
-      <DrawerForm open={Boolean(editing)} onOpenChange={(open) => !open && setEditing(null)} title="Editar pendência">
-        {editing ? <PendingIssueForm projectId={projectId} initial={editing} busy={update.isPending} onSubmit={(payload) => update.mutate({ id: editing.id, payload }, { onSuccess: () => setEditing(null) })} /> : null}
+      <DrawerForm open={Boolean(editing)} onOpenChange={(open) => { if (!open) { setEditing(null); update.reset(); } }} title="Editar pendência">
+        {editing ? <PendingIssueForm projectId={projectId} initial={editing} busy={update.isPending} onSubmit={(payload) => update.mutate({ id: editing.id, payload: { ...payload, expected_updated_at: editing.updated_at } }, { onSuccess: () => setEditing(null) })} /> : null}
+        {update.isError ? <ErrorState message={(update.error as Error).message} /> : null}
       </DrawerForm>
       <PendingIssueDetailDrawer projectId={projectId} id={viewingId} open={Boolean(viewingId)} onOpenChange={(open) => !open && setViewingId(undefined)} />
       <ResolutionModal issue={resolving} busy={resolve.isPending} onOpenChange={(open) => !open && setResolving(null)} onSubmit={(notes) => resolving && resolve.mutate({ id: resolving.id, payload: { resolution_notes: notes } }, { onSuccess: () => setResolving(null) })} />

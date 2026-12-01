@@ -28,12 +28,16 @@ describe('Exportações da conciliação e dos itens com avaliação (e2e)', () 
     await app.close();
   });
 
-  async function exportWorkbook(project: number, type: string) {
+  async function exportWorkbook(
+    project: number,
+    type: string,
+    itemFilters?: Record<string, unknown>,
+  ) {
     const created = (
       await http()
         .post(`/api/v1/projects/${project}/export-jobs`)
         .set('Authorization', `Bearer ${token}`)
-        .send({ type })
+        .send({ type, ...(itemFilters ? { item_filters: itemFilters } : {}) })
         .expect(201)
     ).body as { id: number };
     for (let attempt = 0; attempt < 200; attempt += 1) {
@@ -193,5 +197,43 @@ describe('Exportações da conciliação e dos itens com avaliação (e2e)', () 
       'Avaliação: fonte de consulta': 'Cotação',
       'Avaliação: valor usado': 25.5,
     });
+  });
+  it('exporta só os itens da lista filtrada e recusa filtros em outro tipo de exportação', async () => {
+    const project = (
+      await http()
+        .post('/api/v1/projects')
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+          organization_id: 1,
+          company_id: 1,
+          name: 'Exportacao filtrada',
+        })
+        .expect(201)
+    ).body as { id: number };
+    for (const body of [
+      { description: 'Mesa', unit_text: 'Matriz', old_plate_2: 'Z9' },
+      { description: 'Cadeira', unit_text: 'Matriz' },
+      { description: 'Armario', unit_text: 'Filial' },
+    ])
+      await http()
+        .post(`/api/v1/projects/${project.id}/inventory-items`)
+        .set('Authorization', `Bearer ${token}`)
+        .send(body)
+        .expect(201);
+    const workbook = await exportWorkbook(project.id, 'inventory_items_xlsx', {
+      unit_text: 'Matriz',
+      search: 'mesa',
+    });
+    const rows = rowsOf(workbook, 'Itens inventariados');
+    expect(rows.map((row) => row['Descrição'])).toEqual(['Mesa']);
+    expect(rows[0]['Placa antiga 2']).toBe('Z9');
+    await http()
+      .post(`/api/v1/projects/${project.id}/export-jobs`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        type: 'pending_issues_xlsx',
+        item_filters: { unit_text: 'Matriz' },
+      })
+      .expect(400);
   });
 });

@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ProjectBackupSchedulerService } from './application/services/project-backup-scheduler.service';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from '../auth/auth.module';
 import { ProjectsModule } from '../projects/projects.module';
@@ -20,6 +21,7 @@ import { ExportJobsController } from './presentation/export-jobs.controller';
     ExportWorkbookBuilderService,
     ExportJobProcessorService,
     ExportJobsService,
+    ProjectBackupSchedulerService,
   ],
   exports: [TypeOrmModule, ExportJobProcessorService],
 })

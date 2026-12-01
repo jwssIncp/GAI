@@ -10,6 +10,7 @@ function makeItem(status = InventoryItemStatus.PENDING): InventoryItem {
     externalItemId: null,
     sequence: null,
     oldPlate: 'ABC123',
+    oldPlate2: null,
     newPlate: null,
     unitText: null,
     addressText: null,

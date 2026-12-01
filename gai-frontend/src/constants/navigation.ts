@@ -1,4 +1,4 @@
-import { ArrowLeftRight, BadgeDollarSign, HandCoins, Percent, ReceiptText, Tags, Building2, ContactRound, FileSpreadsheet, FolderKanban, Landmark, LayoutDashboard, ShieldCheck, SlidersHorizontal, Users, Wallet } from 'lucide-react';
+import { ArrowLeftRight, BookMarked, BadgeDollarSign, HandCoins, Percent, ReceiptText, Tags, Building2, ContactRound, FileSpreadsheet, FolderKanban, Landmark, LayoutDashboard, ShieldCheck, SlidersHorizontal, Users, Wallet } from 'lucide-react';
 
 // Menu superior em duas linhas (padrão do sistema anterior): linha 1 = áreas (seções),
 // linha 2 = telas da área. A ordem do array é a ordem do menu; o Dashboard usa os
@@ -55,6 +55,7 @@ export const navigation: NavigationItem[] = [
   { label: 'Usuários', to: '/app/users', icon: Users, permissions: ['users:read'], section: 'management' },
   { label: 'Perfis e acessos', to: '/app/roles', icon: ShieldCheck, permissions: ['org_roles:read'], section: 'management' },
   { label: 'Organizações', to: '/app/organizations', icon: Landmark, permissions: ['organizations:read'], section: 'management' },
+  { label: 'Catálogo de bens', to: '/app/catalog-assets', icon: BookMarked, permissions: ['catalog-assets:read'], section: 'management' },
   { label: 'Parâmetros financeiros', to: '/app/finance/parameters', icon: SlidersHorizontal, permissions: ['finance-settings:read'], section: 'management' },
 ];
 

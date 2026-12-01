@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
+import { ExpectedVersionField } from '../../../../common/validation/expected-version';
 import { IsCivilDate } from '../../../../common/validation/civil-date';
 import {
   ArrayMaxSize,
@@ -40,6 +41,9 @@ export class ClassifyAccountingItemsDto {
 }
 
 export class UpdateInventoryAccountingItemDto {
+  @ExpectedVersionField()
+  expected_updated_at?: string;
+
   @ApiPropertyOptional({ nullable: true, maxLength: 100 })
   @IsOptional()
   @IsString()
@@ -131,4 +135,12 @@ export class UpdateInventoryAccountingItemDto {
   @IsOptional()
   @IsObject()
   metadata?: JsonRecord | null;
+}
+
+export class LinkInventoryItemDto {
+  @ApiProperty({ type: 'integer', format: 'int64' })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  inventory_item_id!: number;
 }

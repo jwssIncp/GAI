@@ -8,6 +8,7 @@ import {
   Post,
   Query,
   Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -18,7 +19,9 @@ import {
   ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
+import { ListInventoryItemsQueryDto } from '../../inventory-items/application/dto/list-inventory-items-query.dto';
+import { ExportProjectImagesZipUseCase } from '../application/use-cases/export-project-images-zip.use-case';
 import {
   ApiConflictResponse,
   ApiForbiddenResponse,
@@ -67,7 +70,76 @@ export class InventoryItemImagesController {
     private readonly getImage: GetInventoryItemImageUseCase,
     private readonly createDownloadUrl: CreateInventoryItemImageDownloadUrlUseCase,
     private readonly removeImage: RemoveInventoryItemImageUseCase,
+    private readonly imagesZip: ExportProjectImagesZipUseCase,
   ) {}
+
+  @Get('projects/:projectId/inventory-item-images/zip')
+  @RequirePermissions(
+    'inventory-items:read',
+    'inventory-item-images:read',
+    'inventory-item-images:download',
+    'inventory-item-images:export-zip',
+  )
+  @ApiOperation({
+    summary:
+      'Fotos dos itens em ZIP (aceita os mesmos filtros da lista de itens)',
+  })
+  @ApiParam({ name: 'projectId', type: 'integer', format: 'int64' })
+  async downloadZip(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Query() q: ListInventoryItemsQueryDto,
+    @Req() req: AuthenticatedRequest,
+    @Res() res: Response,
+  ) {
+    const plate = (value?: string) =>
+      value
+        ?.trim()
+        .toUpperCase()
+        .replace(/[^A-Z0-9]/g, '') || undefined;
+    const zip = await this.imagesZip.prepare(
+      projectId,
+      {
+        status: q.status,
+        oldPlate: plate(q.old_plate),
+        newPlate: plate(q.new_plate),
+        description: q.description,
+        search: q.search,
+        columns: {
+          unit_text: q.unit_text,
+          address_text: q.address_text,
+          location_text: q.location_text,
+          brand: q.brand,
+          model: q.model,
+          source: q.source,
+        },
+        createdById: q.created_by_id,
+      },
+      this.toActor(req),
+    );
+    res.status(200);
+    res.type('application/zip');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${zip.fileName}"`,
+    );
+    res.setHeader('X-Images', String(zip.images));
+    try {
+      await zip.write({
+        // Respeita a contrapressão: só lê a próxima foto quando a resposta drenar.
+        write: (chunk) =>
+          res.write(chunk)
+            ? Promise.resolve()
+            : new Promise<void>((resolve, reject) => {
+                res.once('drain', resolve);
+                res.once('close', () => reject(new Error('Conexão encerrada')));
+              }),
+        end: () => new Promise<void>((resolve) => res.end(resolve)),
+      });
+    } catch (error) {
+      // Cabeçalho já enviado: só resta interromper a transferência.
+      res.destroy(error as Error);
+    }
+  }
 
   @Post('projects/:projectId/inventory-items/:itemId/images/upload-url')
   @HttpCode(201)

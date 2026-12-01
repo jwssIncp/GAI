@@ -16,7 +16,8 @@ export interface ParsedAccountingRow {
     /** Ausente quando a planilha não tem a coluna: a reimportação não apaga o valor. */
     residualValue?: string | null;
     baseCode: string | null;
-    status: InventoryAccountingItemStatus;
+    /** Ausente quando a célula está vazia: na reimportação a situação atual é mantida. */
+    status?: InventoryAccountingItemStatus;
     investorCode: string | null;
     note1: string | null;
     note2: string | null;
@@ -231,9 +232,19 @@ export class AccountingImportParserService {
   private parseStatus(
     value: string | null | undefined,
     errors: string[],
-  ): InventoryAccountingItemStatus {
+  ): InventoryAccountingItemStatus | undefined {
     if (!value) {
-      return InventoryAccountingItemStatus.PENDING;
+      return undefined;
+    }
+    // Conciliado vem da consolidação e inativo da ação Desativar (com permissão
+    // própria); nenhum dos dois pode chegar pela planilha.
+    const blocked: string[] = [
+      InventoryAccountingItemStatus.MATCHED,
+      InventoryAccountingItemStatus.INACTIVE,
+    ];
+    if (blocked.includes(value)) {
+      errors.push(`Situação "${value}" não pode ser definida pela planilha.`);
+      return undefined;
     }
     if (
       Object.values(InventoryAccountingItemStatus).includes(
@@ -243,6 +254,6 @@ export class AccountingImportParserService {
       return value as InventoryAccountingItemStatus;
     }
     errors.push(`Situação inválida: ${value}`);
-    return InventoryAccountingItemStatus.PENDING;
+    return undefined;
   }
 }

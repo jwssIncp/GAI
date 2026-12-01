@@ -228,11 +228,16 @@ describe('Assisted reconciliation HTTP, persistence and domain integration', () 
         .getRepository(InventoryObservationEntity)
         .findOneByOrFail({ id: f.o }),
     ).toEqual(before.observation);
-    expect(
-      await ds
-        .getRepository(InventoryAccountingItemEntity)
-        .findOneByOrFail({ id: f.a }),
-    ).toEqual(before.accounting);
+    // A consolidação marca o item contábil como conciliado; o resto da origem fica igual.
+    const accountingAfter = await ds
+      .getRepository(InventoryAccountingItemEntity)
+      .findOneByOrFail({ id: f.a });
+    expect(accountingAfter.status).toBe('matched');
+    expect({
+      ...accountingAfter,
+      status: before.accounting.status,
+      updatedAt: before.accounting.updatedAt,
+    }).toEqual(before.accounting);
     expect(
       (await get(f.base + `/candidates/${c.id}/history`).expect(200)).body
         .items[0],
@@ -273,6 +278,14 @@ describe('Assisted reconciliation HTTP, persistence and domain integration', () 
     expect(
       await ds.getRepository(AssistedDecision).countBy({ candidateId: c.id }),
     ).toBe(1);
+    // Rejeitar não concilia: o item contábil continua como estava.
+    expect(
+      (
+        await ds
+          .getRepository(InventoryAccountingItemEntity)
+          .findOneByOrFail({ id: f.a })
+      ).status,
+    ).not.toBe('matched');
   });
   it('detects stale source edits, additions and soft deletion before approval', async () => {
     const f = await fixture();

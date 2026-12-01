@@ -1,14 +1,17 @@
 import {
   BadRequestException,
+  ConflictException,
   Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { assertExpectedVersion } from '../../../../common/validation/expected-version';
 import { PinoLogger } from 'nestjs-pino';
 import {
   PROJECT_REPOSITORY,
   type ProjectRepository,
 } from '../../../projects/domain/ports/project.repository.port';
+import { InventoryItemStatus } from '../../domain/enums/inventory-item-status.enum';
 import { InventoryItemAuditOperation } from '../../domain/enums/inventory-item-audit-operation.enum';
 import {
   INVENTORY_ITEM_REPOSITORY,
@@ -48,6 +51,17 @@ export class UpdateInventoryItemUseCase {
       });
     }
     this.scope.assertCanAccessOrganization(actor, item.organizationId);
+    if (
+      item.deletedAt ||
+      item.status === InventoryItemStatus.INACTIVE ||
+      item.status === InventoryItemStatus.REMOVED
+    ) {
+      throw new ConflictException({
+        code: 'INVENTORY_ITEM_INACTIVE',
+        message:
+          'Este item está desativado ou removido. Reative-o antes de editar.',
+      });
+    }
 
     const project = await this.projects.findById(projectId);
     if (!project) {
@@ -57,6 +71,7 @@ export class UpdateInventoryItemUseCase {
       });
     }
     this.scope.assertProjectAllowsMutation(project);
+    assertExpectedVersion(item.toProps().updatedAt, dto.expected_updated_at);
 
     let changes: Record<string, { before: unknown; after: unknown }>;
     try {
@@ -64,6 +79,7 @@ export class UpdateInventoryItemUseCase {
         externalItemId: this.scope.cleanText(dto.external_item_id),
         sequence: this.scope.cleanText(dto.sequence),
         oldPlate: this.scope.normalizePlate(dto.old_plate),
+        oldPlate2: this.scope.normalizePlate(dto.old_plate_2),
         newPlate: this.scope.normalizePlate(dto.new_plate),
         unitText: this.scope.cleanText(dto.unit_text),
         addressText: this.scope.cleanText(dto.address_text),

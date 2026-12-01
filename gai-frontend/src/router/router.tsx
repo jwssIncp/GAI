@@ -56,6 +56,7 @@ import { ProjectsPage } from "@/features/projects/ProjectsPage";
 import { ProjectAreaPicker } from "@/features/projects/ProjectAreaPicker";
 import { projectAreaTabs } from "@/features/projects/projectArea";
 import { FieldAgentsPage } from "@/features/field-agents/FieldAgentsPage";
+import { CatalogAssetsPage } from "@/features/catalog-assets/CatalogAssetsPage";
 import { FirstAllowedRedirect, LegacyRedirect } from "./LegacyRedirects";
 
 /**
@@ -65,7 +66,6 @@ import { FirstAllowedRedirect, LegacyRedirect } from "./LegacyRedirects";
 export const legacyRedirects: ReadonlyArray<{ path: string; to: string; projectTab?: string }> = [
   { path: "payments", to: "/app/finance/field-agent-payments" },
   { path: "expenses", to: "/app/finance/expenses" },
-  { path: "catalog-assets", to: "/app/projects", projectTab: "inventory-items" },
   { path: "inventory-items", to: "/app/projects", projectTab: "inventory-items" },
   { path: "inventory-item-images", to: "/app/projects", projectTab: "inventory-items" },
   { path: "accounting-items", to: "/app/projects", projectTab: "accounting-items" },
@@ -247,6 +247,10 @@ export const router = createBrowserRouter([
           {
             element: <ProtectedRoute permissions={["field-agents:read"]} />,
             children: [{ path: "field-agents", element: <FieldAgentsPage /> }],
+          },
+          {
+            element: <ProtectedRoute permissions={["catalog-assets:read"]} />,
+            children: [{ path: "catalog-assets", element: <CatalogAssetsPage /> }],
           },
           ...legacyRedirects.map(({ path, to, projectTab }) => ({
             path,

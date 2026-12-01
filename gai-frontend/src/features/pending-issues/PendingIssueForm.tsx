@@ -44,7 +44,7 @@ export function PendingIssueForm({ projectId, initial, busy, onSubmit }: { proje
       {initial ? (
         <FormField label="Status">
           <select className="h-10 rounded-md border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring" {...form.register('status')}>
-            {pendingIssueStatuses.map((status) => <option key={status} value={status}>{pendingIssueStatusLabels[status]}</option>)}
+            {pendingIssueStatuses.filter((status) => status === 'open' || status === 'in_review').map((status) => <option key={status} value={status}>{pendingIssueStatusLabels[status]}</option>)}
           </select>
         </FormField>
       ) : null}

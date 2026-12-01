@@ -81,7 +81,6 @@ describe("Endereços reservados antigos levam às telas atuais", () => {
     const expected: Record<string, string> = {
       payments: "/app/finance/field-agent-payments",
       expenses: "/app/finance/expenses",
-      "catalog-assets": "/app/projects",
       "inventory-items": "/app/projects",
       "inventory-item-images": "/app/projects",
       "accounting-items": "/app/projects",

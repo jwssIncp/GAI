@@ -66,7 +66,7 @@ describe("Menu superior por área", () => {
   // "Projetos" virou as sub-abas da área no padrão do sistema anterior (mesma rota /app/projects
   // para o Painel Geral); cada sub-aba aparece conforme as permissões do perfil.
   const allProjectTabs = ["Painel Geral", "Kick-off", "Pendências - Campo", "Inventário", "Conciliação Físico-Contábil", "Avaliação", "Laudo"];
-  const added = ["Parâmetros financeiros", "Remuneração por projeto", "Pagamento de inventariantes", "Despesas", "Placas de patrimônio", "Comissões"];
+  const added = ["Parâmetros financeiros", "Remuneração por projeto", "Pagamento de inventariantes", "Despesas", "Placas de patrimônio", "Comissões", "Catálogo de bens"];
   it.each([
     ["ORG_ADMIN", user({ roles: ["ORG_ADMIN"] }), ["Visão geral", ...allProjectTabs, "Orçamentos", "Inventariantes", "Contas a receber", "Fluxo de caixa", "DRE gerencial", "Usuários", "Perfis e acessos", "Empresas", ...added]],
     ["PLATFORM_ADMIN", user({ roles: ["PLATFORM_ADMIN"], organization: null }), ["Visão geral", ...allProjectTabs, "Orçamentos", "Contas a receber", "Fluxo de caixa", "DRE gerencial", "Organizações", "Usuários", "Perfis e acessos", "Empresas", ...added]],
@@ -98,6 +98,8 @@ describe("Menu superior por área", () => {
       "Comissões",
       "Usuários",
       "Perfis e acessos",
+      // Catálogo de bens (lote 4 da validação do inventário): cadastro da organização.
+      "Catálogo de bens",
       // Parâmetros financeiros fica em Administração (mesma URL e permissão).
       "Parâmetros financeiros",
     ]);
@@ -126,6 +128,7 @@ describe("Menu superior por área", () => {
       ["/app/users", ["users:read"]],
       ["/app/roles", ["org_roles:read"]],
       ["/app/organizations", ["organizations:read"]],
+      ["/app/catalog-assets", ["catalog-assets:read"]],
       ["/app/finance/parameters", ["finance-settings:read"]],
     ]);
     expect(navigation.find((item) => item.to === "/app/finance/receivables")?.label).toBe("Recebíveis");

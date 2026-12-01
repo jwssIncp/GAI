@@ -57,6 +57,7 @@ export function projectTabGroups(projectId: string): ProjectTabGroup[] {
       label: "Inventário",
       tabs: [
         { id: "inventory-items", label: "Itens inventariados", path: "inventory-items", permissions: ["inventory-items:read"], hint: "Itens do inventário físico e imagens (no detalhe do item)." },
+        { id: "plate-report", label: "Pendências de placa", path: "plate-report", permissions: ["inventory-items:read"], hint: "Furos na numeração, placas repetidas e última placa por técnico." },
         { id: "imports", label: "Importações", path: "import-sessions", permissions: ["import-sessions:read"] },
       ],
     },

@@ -1,4 +1,5 @@
 import { assertDreMonthsOpen } from '../managerial-dre/dre-closed-period';
+import { assertExpectedVersion } from '../../common/validation/expected-version';
 import {
   BadRequestException,
   ForbiddenException,
@@ -326,6 +327,7 @@ export class AssetTagsService {
   async update(id: number, dto: AssetTagOrderInputDto, actor: AssetTagActor) {
     const organizationId = this.organization(actor);
     const current = await this.find(organizationId, id);
+    assertExpectedVersion(current.updatedAt, dto.expected_updated_at);
     const before = { ...current };
     await this.apply(organizationId, current, dto, actor, false);
     return this.save(organizationId, current, before, 'UPDATE', actor);
@@ -371,6 +373,15 @@ export class AssetTagsService {
   ) {
     const today = civilToday();
     try {
+      // Campos obrigatórios: null explícito é recusado com 400, não 500.
+      if (dto.project_id === null)
+        this.invalid('project_id', 'Informe o projeto.');
+      if (dto.ordered_on === null)
+        this.invalid('ordered_on', 'Informe a data do pedido.');
+      if (dto.supplier_name === null)
+        this.invalid('supplier_name', 'Informe o fornecedor.');
+      if (dto.quantity === null)
+        this.invalid('quantity', 'Informe a quantidade ou a sequência.');
       if (dto.project_id !== undefined) {
         const project = await this.ds
           .getRepository(ProjectEntity)

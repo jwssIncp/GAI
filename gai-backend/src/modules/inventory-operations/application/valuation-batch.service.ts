@@ -6,6 +6,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { applyInventoryItemFilters } from '../../inventory-items/infrastructure/persistence/inventory-item-filters';
 import { ConfigService } from '@nestjs/config';
 import { DataSource, EntityManager } from 'typeorm';
 import { createHash } from 'crypto';
@@ -133,24 +134,27 @@ export class ValuationBatchService {
           'Seleção por filtros não aceita IDs explícitos.',
         );
       const f = selection.filters ?? {};
-      if (f.status) q.andWhere('item.status = :status', { status: f.status });
-      if (f.old_plate)
-        q.andWhere('item.oldPlate = :old', {
-          old: InventoryOperationPolicy.normalizePlate(f.old_plate),
-        });
-      if (f.new_plate)
-        q.andWhere('item.newPlate = :new', {
-          new: InventoryOperationPolicy.normalizePlate(f.new_plate),
-        });
-      if (f.description)
-        q.andWhere('LOWER(item.description) LIKE :description', {
-          description: `%${f.description.toLowerCase()}%`,
-        });
-      if (f.search)
-        q.andWhere(
-          '(LOWER(item.description) LIKE :term OR LOWER(item.oldPlate) LIKE :term OR LOWER(item.newPlate) LIKE :term OR LOWER(item.brand) LIKE :term OR LOWER(item.model) LIKE :term OR LOWER(item.serialNumber) LIKE :term)',
-          { term: `%${f.search.toLowerCase()}%` },
-        );
+      // Mesmos filtros da lista de itens: "todos do filtro" = o que a lista mostra.
+      applyInventoryItemFilters(q, {
+        status: f.status,
+        oldPlate: f.old_plate
+          ? (InventoryOperationPolicy.normalizePlate(f.old_plate) ?? undefined)
+          : undefined,
+        newPlate: f.new_plate
+          ? (InventoryOperationPolicy.normalizePlate(f.new_plate) ?? undefined)
+          : undefined,
+        description: f.description,
+        search: f.search,
+        columns: {
+          unit_text: f.unit_text,
+          address_text: f.address_text,
+          location_text: f.location_text,
+          brand: f.brand,
+          model: f.model,
+          source: f.source,
+        },
+        createdById: f.created_by_id,
+      });
       if (selection.exclude_ids?.length) {
         const excluded = await m
           .getRepository(InventoryItemEntity)

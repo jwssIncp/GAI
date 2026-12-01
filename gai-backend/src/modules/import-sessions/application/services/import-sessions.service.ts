@@ -9,7 +9,13 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { PinoLogger } from 'nestjs-pino';
-import { DataSource, EntityManager, Not, Repository } from 'typeorm';
+import {
+  DataSource,
+  EntityManager,
+  Not,
+  Repository,
+  TypeORMError,
+} from 'typeorm';
 import { identityTransaction } from '../../../auth/infrastructure/persistence/identity-transaction';
 import { InventoryItemImageAuditOperation } from '../../../inventory-item-images/domain/enums/inventory-item-image-audit-operation.enum';
 import { InventoryItemImageStatus } from '../../../inventory-item-images/domain/enums/inventory-item-image-status.enum';
@@ -735,7 +741,7 @@ export class ImportSessionsService {
       payload.failedCount = counts.failed;
       payload.processedAt = new Date();
       payload.errorMessage = counts.failed
-        ? `${counts.failed} of ${items.length} item(s) failed`
+        ? `${counts.failed} de ${items.length} item(ns) com falha`
         : null;
       await manager.getRepository(ImportPayloadEntity).save(payload);
       this.applySessionDelta(locked!, previous, counts, payload, wasProcessed);
@@ -1537,6 +1543,8 @@ export class ImportSessionsService {
 
   private errorCode(error: unknown): string {
     if (error instanceof ImportItemError) return error.code;
+    // Erro técnico do banco: não vira código com o texto cru.
+    if (error instanceof TypeORMError) return 'DATABASE_ERROR';
     return error instanceof Error
       ? error.message
           .toUpperCase()
@@ -1546,6 +1554,8 @@ export class ImportSessionsService {
   }
 
   private errorMessage(error: unknown): string {
+    if (error instanceof TypeORMError)
+      return 'Não foi possível gravar este item. Confira os dados e tente de novo.';
     return error instanceof Error ? error.message : 'Falha ao importar o item.';
   }
 

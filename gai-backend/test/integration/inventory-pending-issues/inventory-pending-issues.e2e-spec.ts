@@ -140,4 +140,138 @@ describe('Inventory Pending Issues (e2e)', () => {
         expect(body.items[0].type).toBe('accounting_item_not_found');
       });
   });
+
+  it('registra furos de placa como pendência justificada, sem criar itens', async () => {
+    const project = await createProject('Furos de placa');
+    const server = app.getHttpServer();
+    const auth = { Authorization: `Bearer ${orgAdminToken}` };
+    // Placas 100, 101, 105 e 110 aplicadas; ABC e o item desativado não contam.
+    for (const plate of ['100', '101', '105', '110', 'ABC'])
+      await request(server)
+        .post(`/api/v1/projects/${project.id}/inventory-items`)
+        .set(auth)
+        .send({ description: `Bem ${plate}`, new_plate: plate })
+        .expect(201);
+    const inactive = (
+      await request(server)
+        .post(`/api/v1/projects/${project.id}/inventory-items`)
+        .set(auth)
+        .send({ description: 'Bem desativado', new_plate: '107' })
+        .expect(201)
+    ).body as InventoryItemResponseBody;
+    await request(server)
+      .post(
+        `/api/v1/projects/${project.id}/inventory-items/${inactive.id}/deactivate`,
+      )
+      .set(auth)
+      .expect(200);
+    const itemsBefore = (
+      await request(server)
+        .get(`/api/v1/projects/${project.id}/inventory-items`)
+        .set(auth)
+        .expect(200)
+    ).body as { total_items: number };
+
+    const listGaps = async () =>
+      (
+        await request(server)
+          .get(`/api/v1/projects/${project.id}/pending-issues?type=plate_gap`)
+          .set(auth)
+          .expect(200)
+      ).body as PendingIssueListResponseBody;
+
+    await request(server)
+      .post(`/api/v1/projects/${project.id}/pending-issues/generate`)
+      .set(auth)
+      .expect(201);
+    const gaps = await listGaps();
+    expect(gaps.items.map((issue) => issue.title).sort()).toEqual([
+      'Furo de placa: 102 a 104',
+      'Furo de placa: 106 a 109',
+    ]);
+    // Nenhum item novo para "tapar" o furo.
+    expect(
+      (
+        (
+          await request(server)
+            .get(`/api/v1/projects/${project.id}/inventory-items`)
+            .set(auth)
+            .expect(200)
+        ).body as { total_items: number }
+      ).total_items,
+    ).toBe(itemsBefore.total_items);
+
+    // Resolver exige a justificativa.
+    const gap = gaps.items.find((issue) => issue.title.endsWith('102 a 104'))!;
+    await request(server)
+      .post(`/api/v1/projects/${project.id}/pending-issues/${gap.id}/resolve`)
+      .set(auth)
+      .send({})
+      .expect(409);
+    await request(server)
+      .post(`/api/v1/projects/${project.id}/pending-issues/${gap.id}/resolve`)
+      .set(auth)
+      .send({ resolution_notes: 'Placas danificadas na aplicação' })
+      .expect(200);
+
+    // Gerar de novo não repete a faixa justificada nem a que continua aberta,
+    // mesmo que o furo diminua (placa 103 aplicada depois).
+    await request(server)
+      .post(`/api/v1/projects/${project.id}/inventory-items`)
+      .set(auth)
+      .send({ description: 'Bem 103', new_plate: '103' })
+      .expect(201);
+    await request(server)
+      .post(`/api/v1/projects/${project.id}/pending-issues/generate`)
+      .set(auth)
+      .expect(201);
+    const after = await request(server)
+      .get(`/api/v1/projects/${project.id}/pending-issues?type=plate_gap`)
+      .set(auth)
+      .expect(200);
+    expect((after.body as PendingIssueListResponseBody).total_items).toBe(2);
+  });
+  it('a edição não resolve, ignora nem cancela, e não altera pendência encerrada', async () => {
+    const project = await createProject('Edicao de pendencia');
+    const server = app.getHttpServer();
+    const auth = { Authorization: `Bearer ${orgAdminToken}` };
+    const base = `/api/v1/projects/${project.id}/pending-issues`;
+    const issue = (
+      await request(server)
+        .post(base)
+        .set(auth)
+        .send({ type: 'manual_issue', title: 'Conferir', severity: 'low' })
+        .expect(201)
+    ).body as PendingIssueResponseBody;
+    for (const status of ['resolved', 'ignored', 'cancelled'])
+      await request(server)
+        .patch(`${base}/${issue.id}`)
+        .set(auth)
+        .send({ status })
+        .expect(400);
+    const inReview = (
+      await request(server)
+        .patch(`${base}/${issue.id}`)
+        .set(auth)
+        .send({ status: 'in_review' })
+        .expect(200)
+    ).body as PendingIssueResponseBody;
+    expect(inReview.status).toBe('in_review');
+    expect(inReview.title).toBe('Conferir');
+    await request(server)
+      .patch(`${base}/${issue.id}`)
+      .set(auth)
+      .send({ title: 'Velha', expected_updated_at: '2020-01-01T00:00:00.000Z' })
+      .expect(409);
+    await request(server)
+      .post(`${base}/${issue.id}/resolve`)
+      .set(auth)
+      .send({ resolution_notes: 'Ok' })
+      .expect(200);
+    await request(server)
+      .patch(`${base}/${issue.id}`)
+      .set(auth)
+      .send({ title: 'Outro' })
+      .expect(409);
+  });
 });

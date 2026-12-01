@@ -3,6 +3,8 @@ import { ErrorState, LoadingState } from '@/components/base/States';
 import { StatusBadge } from '@/components/base/StatusBadge';
 import { DrawerForm } from '@/components/ui/dialog';
 import { formatDate, formatDateTime, formatMoney } from '@/utils/format';
+import { PermissionGate } from '@/features/auth/PermissionGate';
+import { AccountingItemLinkPanel } from './AccountingItemLinkPanel';
 import { useProjectAccountingItem } from './accountingItemsQueries';
 
 export function AccountingItemDetailDrawer({ projectId, id, open, onOpenChange }: { projectId: number; id?: number; open: boolean; onOpenChange: (open: boolean) => void }) {
@@ -46,9 +48,9 @@ export function AccountingItemDetailDrawer({ projectId, id, open, onOpenChange }
               <pre className="mt-3 max-h-60 overflow-auto rounded-md bg-background p-3 text-xs">{JSON.stringify(item.metadata, null, 2)}</pre>
             </section>
           ) : null}
-          <section className="rounded-lg border bg-muted/30 p-4 text-muted-foreground">
-            Área preparada para vínculo futuro com pendências e conciliação do inventário.
-          </section>
+          <PermissionGate permissions={['inventory-accounting-items:link', 'inventory-items:read']}>
+            <AccountingItemLinkPanel projectId={projectId} item={item} />
+          </PermissionGate>
         </div>
       ) : null}
     </DrawerForm>

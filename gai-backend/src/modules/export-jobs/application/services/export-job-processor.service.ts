@@ -5,6 +5,7 @@ import { PinoLogger } from 'nestjs-pino';
 import { DataSource, LessThan, LessThanOrEqual, Repository } from 'typeorm';
 import { ExportJobAuditOperation } from '../../domain/enums/export-job-audit-operation.enum';
 import { ExportJobStatus } from '../../domain/enums/export-job-status.enum';
+import { ExportJobType } from '../../domain/enums/export-job-type.enum';
 import { ExportJobAuditLogEntity } from '../../infrastructure/persistence/export-job-audit-log.entity';
 import { ExportJobEntity } from '../../infrastructure/persistence/export-job.entity';
 import {
@@ -185,9 +186,13 @@ export class ExportJobProcessorService
     content: Buffer,
   ): Promise<void> {
     const now = new Date();
-    const expiresAt = new Date(
-      now.getTime() + this.retentionDays() * 24 * 60 * 60 * 1000,
-    );
+    // Backup diário (pedido pelo sistema) tem retenção própria.
+    const days =
+      job.type === ExportJobType.PROJECT_BACKUP_XLSX &&
+      job.requestedById === null
+        ? this.positiveNumber(process.env.PROJECT_BACKUP_RETENTION_DAYS, 30)
+        : this.retentionDays();
+    const expiresAt = new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
     const checksum = createHash('sha256').update(content).digest('hex');
     const fileName = `project-${job.projectId}-${job.type}-${job.id}.xlsx`;
 

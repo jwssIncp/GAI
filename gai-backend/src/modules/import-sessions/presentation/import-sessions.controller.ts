@@ -57,6 +57,9 @@ interface AuthenticatedRequest extends Request {
   user?: AuthenticatedUser;
 }
 
+/** Tamanho máximo do XLSX enviado (base contábil e observações físicas). */
+const XLSX_IMPORT_MAX_BYTES = 20 * 1024 * 1024;
+
 @ApiTags('Import Sessions')
 @ApiBearerAuth()
 @Controller('projects/:projectId/import-sessions')
@@ -171,7 +174,9 @@ export class ImportSessionsController {
   @Post(':sessionId/physical-observations/import')
   @HttpCode(201)
   @RequirePermissions('import-payloads:create')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: XLSX_IMPORT_MAX_BYTES } }),
+  )
   @ApiOperation({
     summary: 'Importar XLSX de evidencias fisicas usando staging de payloads',
   })

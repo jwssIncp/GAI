@@ -754,6 +754,9 @@ export type InventoryItem = {
   external_item_id?: string | null;
   sequence?: string | null;
   old_plate?: string | null;
+  old_plate_2?: string | null;
+  /** Só na lista: descrição está no catálogo (nulo se a organização não tem catálogo). */
+  in_catalog?: boolean | null;
   new_plate?: string | null;
   unit_text?: string | null;
   address_text?: string | null;
@@ -778,6 +781,9 @@ export type InventoryItem = {
 };
 
 export type InventoryItemInput = {
+  old_plate_2?: string | null;
+  /** Na edição: updated_at que a tela tinha ao abrir (409 se mudou). */
+  expected_updated_at?: string;
   external_item_id?: string | null;
   sequence?: string | null;
   old_plate?: string | null;
@@ -844,6 +850,8 @@ export type InventoryAccountingItemStatus = 'pending' | 'matched' | 'divergent' 
 export type AccountingImportBatchStatus = 'pending' | 'processing' | 'finished' | 'failed' | 'cancelled';
 
 export type InventoryAccountingItemInput = {
+  /** Na edição: updated_at que a tela tinha ao abrir (409 se mudou). */
+  expected_updated_at?: string;
   serial_number?: string | null;
   plate?: string | null;
   description?: string | null;
@@ -902,6 +910,7 @@ export type AccountingImportError = {
 
 export type InventoryPendingIssueType =
   | 'missing_plate'
+  | 'plate_gap'
   | 'accounting_item_not_found'
   | 'physical_item_without_accounting_match'
   | 'plate_divergence'
@@ -914,6 +923,8 @@ export type InventoryPendingIssueStatus = 'open' | 'in_review' | 'resolved' | 'i
 export type InventoryPendingIssueSeverity = 'low' | 'medium' | 'high' | 'critical';
 
 export type InventoryPendingIssueInput = {
+  /** Na edição: updated_at que a tela tinha ao abrir (409 se mudou). */
+  expected_updated_at?: string;
   inventory_item_id?: number | null;
   accounting_item_id?: number | null;
   type?: InventoryPendingIssueType;
@@ -1412,4 +1423,61 @@ export type ExpenseInstallment = {
   amount: string;
   origin?: string | null;
   created_at: string;
+};
+
+/** Item citado no relatório de placas (Pendências de placa). */
+export type PlateReportItem = {
+  id: number;
+  external_item_id: string | null;
+  new_plate: string | null;
+  old_plate: string | null;
+  old_plate_2: string | null;
+  unit_text: string | null;
+  location_text: string | null;
+  description: string | null;
+  technician: { user_id: number; name: string | null; field_agent_id: number | null } | null;
+  created_at: string | null;
+};
+
+export type PlateReport = {
+  project_id: number;
+  generated_at: string;
+  totals: { items: number; with_new_plate: number; numeric_new_plates: number; non_numeric_new_plates: number };
+  missing_new_plates: { from: number | null; to: number | null; count: number; ranges: string[] };
+  duplicated_new_plates: { plate: string; items: PlateReportItem[] }[];
+  duplicated_old_plates: { plate: string; items: PlateReportItem[] }[];
+  last_new_plate_by_technician: PlateReportItem[];
+};
+
+/** Linha do histórico de alterações (auditoria) do item. */
+export type InventoryItemHistoryEntry = {
+  id: number;
+  operation: string;
+  changes: Record<string, { before: unknown; after: unknown }> | null;
+  performed_by_id: number | null;
+  performed_by_name: string | null;
+  created_at: string;
+};
+
+/** Bem do catálogo da organização (descrição padronizada). */
+export type CatalogAsset = {
+  id: number;
+  organization_id: number;
+  description: string;
+  description_normalized: string;
+  category: string | null;
+  status: 'active' | 'inactive';
+  created_at: string;
+  updated_at: string;
+};
+
+/** Campos que a edição em massa pode alterar (lista fechada). */
+export type BulkUpdateField = 'unit_text' | 'address_text' | 'location_text' | 'description' | 'brand' | 'model' | 'capacity' | 'source' | 'notes' | 'status';
+
+export type BulkUpdateRequest = {
+  selection: { kind: 'filters'; filters: Record<string, string | number | undefined>; exclude_ids?: number[] } | { kind: 'ids'; ids: number[] };
+  field: BulkUpdateField;
+  value: string | null;
+  preview: boolean;
+  expected_count?: number;
 };

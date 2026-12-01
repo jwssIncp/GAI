@@ -1,4 +1,5 @@
 import { ConflictException, Injectable } from '@nestjs/common';
+import { applyInventoryItemFilters } from './inventory-item-filters';
 import { isExternalItemIdConflict } from './inventory-item-sync';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -42,26 +43,7 @@ export class TypeOrmInventoryItemRepository implements InventoryItemRepository {
         projectId: params.projectId,
       });
     }
-    if (params.status) {
-      qb.andWhere('item.status = :status', { status: params.status });
-    }
-    if (params.oldPlate) {
-      qb.andWhere('item.oldPlate = :oldPlate', { oldPlate: params.oldPlate });
-    }
-    if (params.newPlate) {
-      qb.andWhere('item.newPlate = :newPlate', { newPlate: params.newPlate });
-    }
-    if (params.description) {
-      qb.andWhere('LOWER(item.description) LIKE :description', {
-        description: `%${params.description.toLowerCase()}%`,
-      });
-    }
-    if (params.search) {
-      qb.andWhere(
-        '(LOWER(item.description) LIKE :term OR LOWER(item.oldPlate) LIKE :term OR LOWER(item.newPlate) LIKE :term OR LOWER(item.brand) LIKE :term OR LOWER(item.model) LIKE :term OR LOWER(item.serialNumber) LIKE :term)',
-        { term: `%${params.search.toLowerCase()}%` },
-      );
-    }
+    applyInventoryItemFilters(qb, params);
 
     qb.orderBy('item.createdAt', 'DESC');
     qb.skip((params.page - 1) * params.pageSize);
@@ -113,6 +95,7 @@ export class TypeOrmInventoryItemRepository implements InventoryItemRepository {
       externalItemId: props.externalItemId,
       sequence: props.sequence,
       oldPlate: props.oldPlate,
+      oldPlate2: props.oldPlate2,
       newPlate: props.newPlate,
       unitText: props.unitText,
       addressText: props.addressText,
@@ -149,6 +132,7 @@ export class TypeOrmInventoryItemRepository implements InventoryItemRepository {
       externalItemId: entity.externalItemId,
       sequence: entity.sequence,
       oldPlate: entity.oldPlate,
+      oldPlate2: entity.oldPlate2 ?? null,
       newPlate: entity.newPlate,
       unitText: entity.unitText,
       addressText: entity.addressText,

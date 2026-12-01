@@ -133,8 +133,9 @@ export function ProjectAccountingItemsPage() {
       ) : null}
       <AccountingImportsPanel projectId={projectId} />
       <AccountingItemDetailDrawer projectId={projectId} id={viewingId} open={Boolean(viewingId)} onOpenChange={(open) => !open && setViewingId(undefined)} />
-      <DrawerForm open={Boolean(editing)} onOpenChange={(open) => !open && setEditing(null)} title="Editar item contábil">
-        {editing ? <AccountingItemForm initial={editing} busy={update.isPending} onSubmit={(payload) => update.mutate({ id: editing.id, payload }, { onSuccess: () => setEditing(null) })} /> : null}
+      <DrawerForm open={Boolean(editing)} onOpenChange={(open) => { if (!open) { setEditing(null); update.reset(); } }} title="Editar item contábil">
+        {editing ? <AccountingItemForm initial={editing} busy={update.isPending} onSubmit={(payload) => update.mutate({ id: editing.id, payload: { ...payload, expected_updated_at: editing.updated_at } }, { onSuccess: () => setEditing(null) })} /> : null}
+        {update.isError ? <ErrorState message={(update.error as Error).message} /> : null}
       </DrawerForm>
       <ConfirmDialog
         open={Boolean(confirm)}

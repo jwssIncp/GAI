@@ -1,4 +1,4 @@
-import { api } from './http';
+import { api, ApiError } from './http';
 import type {
   AccountingImportBatch,
   AccountingImportError,
@@ -105,6 +105,10 @@ import type {
   InventorySessionStatus,
   PlateHistoryEntry,
   ReconciliationStatus,
+  PlateReport,
+  BulkUpdateRequest,
+  CatalogAsset,
+  InventoryItemHistoryEntry,
 } from '@/types/api';
 
 export const authApi = {
@@ -181,7 +185,9 @@ export const projectUnitsApi = {
 };
 
 export const exportJobsApi = {
-  create: (projectId: number, type: ExportJobType) => api.post<ExportJob>(`/projects/${projectId}/export-jobs`, { type }).then((r) => r.data),
+  /** `itemFilters`: só na exportação de itens, com os filtros da lista (exporta o que a lista mostra). */
+  create: (projectId: number, type: ExportJobType, itemFilters?: Record<string, string | number | undefined>) =>
+    api.post<ExportJob>(`/projects/${projectId}/export-jobs`, { type, ...(itemFilters ? { item_filters: itemFilters } : {}) }).then((r) => r.data),
   list: (projectId: number, params: PageParams & { type?: ExportJobType | ''; status?: ExportJobStatus | ''; requested_by_id?: number; date_from?: string; date_to?: string }) =>
     api.get<PaginatedItems<ExportJob>>(`/projects/${projectId}/export-jobs`, { params }).then((r) => r.data),
   get: (projectId: number, jobId: number) => api.get<ExportJob>(`/projects/${projectId}/export-jobs/${jobId}`).then((r) => r.data),
@@ -330,7 +336,7 @@ export const projectFieldAgentsApi = {
 };
 
 export const inventoryItemsApi = {
-  listByProject: (projectId: number, params: PageParams & { old_plate?: string; new_plate?: string; description?: string }) =>
+  listByProject: (projectId: number, params: PageParams & { old_plate?: string; new_plate?: string; description?: string; unit_text?: string; address_text?: string; location_text?: string; brand?: string; model?: string; source?: string; created_by_id?: string }) =>
     api.get<PaginatedItems<InventoryItem>>(`/projects/${projectId}/inventory-items`, { params }).then((r) => r.data),
   create: (projectId: number, payload: InventoryItemInput) =>
     api.post<InventoryItem>(`/projects/${projectId}/inventory-items`, payload).then((r) => r.data),
@@ -342,6 +348,33 @@ export const inventoryItemsApi = {
     api.post<InventoryItem>(`/projects/${projectId}/inventory-items/${id}/deactivate`).then((r) => r.data),
   reactivate: (projectId: number, id: number) =>
     api.post<InventoryItem>(`/projects/${projectId}/inventory-items/${id}/reactivate`).then((r) => r.data),
+  history: (projectId: number, id: number, params: { page?: number; page_size?: number } = {}) =>
+    api.get<PaginatedItems<InventoryItemHistoryEntry>>(`/projects/${projectId}/inventory-items/${id}/history`, { params }).then((r) => r.data),
+  /** Fotos dos itens da lista (mesmos filtros) em ZIP; salva o arquivo no navegador. */
+  downloadImagesZip: async (projectId: number, filters: Record<string, string | number | undefined>) => {
+    const r = await api.get<Blob>(`/projects/${projectId}/inventory-item-images/zip`, { params: filters, responseType: 'blob', timeout: 0, validateStatus: () => true });
+    if (r.status !== 200) {
+      // Erro vem como Blob: lê o JSON para mostrar a mensagem da API.
+      let body: { message?: string; code?: string } | undefined;
+      try { body = JSON.parse(await r.data.text()) as { message?: string; code?: string }; } catch { body = undefined; }
+      throw new ApiError(r.status, body);
+    }
+    const url = URL.createObjectURL(r.data);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `fotos-projeto-${projectId}.zip`;
+    link.click();
+    URL.revokeObjectURL(url);
+    return { images: Number(r.headers['x-images'] ?? 0) };
+  },
+  /** Edição em massa / renomear valor: prévia (preview) e confirmação com expected_count. */
+  bulkUpdate: (projectId: number, payload: BulkUpdateRequest) =>
+    api.post<{ affected: number; updated: number; preview: boolean }>(`/projects/${projectId}/inventory-items/bulk-update`, payload).then((r) => r.data),
+  /** Valores distintos de uma coluna (filtro por coluna), com a quantidade de itens. */
+  columnValues: (projectId: number, column: string) =>
+    api.get<{ column: string; truncated: boolean; values: { value: string | null; label: string; count: number }[] }>(`/projects/${projectId}/inventory-items/column-values`, { params: { column } }).then((r) => r.data),
+  plateReport: (projectId: number, params: { from?: number; to?: number } = {}) =>
+    api.get<PlateReport>(`/projects/${projectId}/inventory-items/plate-report`, { params }).then((r) => r.data),
   listGlobal: (params: PageParams & { project_id?: number; old_plate?: string; new_plate?: string; description?: string }) =>
     api.get<PaginatedItems<InventoryItem>>('/inventory-items', { params }).then((r) => r.data),
   getGlobal: (id: number) => api.get<InventoryItem>(`/inventory-items/${id}`).then((r) => r.data),
@@ -369,6 +402,10 @@ export const accountingItemsApi = {
     api.get<InventoryAccountingItem>(`/projects/${projectId}/inventory-accounting-items/${id}`).then((r) => r.data),
   update: (projectId: number, id: number, payload: InventoryAccountingItemInput) =>
     api.patch<InventoryAccountingItem>(`/projects/${projectId}/inventory-accounting-items/${id}`, payload).then((r) => r.data),
+  link: (projectId: number, id: number, inventoryItemId: number) =>
+    api.post<InventoryAccountingItem>(`/projects/${projectId}/inventory-accounting-items/${id}/link`, { inventory_item_id: inventoryItemId }).then((r) => r.data),
+  unlink: (projectId: number, id: number) =>
+    api.post<InventoryAccountingItem>(`/projects/${projectId}/inventory-accounting-items/${id}/unlink`).then((r) => r.data),
   deactivate: (projectId: number, id: number) =>
     api.post<InventoryAccountingItem>(`/projects/${projectId}/inventory-accounting-items/${id}/deactivate`).then((r) => r.data),
   reactivate: (projectId: number, id: number) =>
@@ -378,6 +415,16 @@ export const accountingItemsApi = {
 };
 
 export const accountingImportsApi = {
+  /** Baixa o modelo de planilha da base contábil. */
+  downloadTemplate: async (projectId: number) => {
+    const r = await api.get<Blob>(`/projects/${projectId}/accounting-imports/template`, { responseType: 'blob' });
+    const url = URL.createObjectURL(r.data);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'modelo-base-contabil.xlsx';
+    link.click();
+    URL.revokeObjectURL(url);
+  },
   importFile: (projectId: number, file: File) => {
     const form = new FormData();
     form.append('file', file);
@@ -581,4 +628,15 @@ export const expenseAccountabilitiesApi = {
     api.get<PaginatedItems<ExpenseInstallment>>(`/projects/${projectId}/expenses/${expenseId}/installments`, { params }).then((r) => r.data),
   generateInstallments: (projectId: number, expenseId: number, payload: { count: number; first_due_date: string; origin?: string }) =>
     api.post<ExpenseInstallment[]>(`/projects/${projectId}/expenses/${expenseId}/installments/generate`, payload).then((r) => r.data),
+};
+
+export const catalogAssetsApi = {
+  list: (params: PageParams & { search?: string; status?: string; category?: string }) =>
+    api.get<PaginatedItems<CatalogAsset>>('/catalog-assets', { params }).then((r) => r.data),
+  create: (payload: { organization_id: number; description: string; category?: string | null }) =>
+    api.post<CatalogAsset>('/catalog-assets', payload).then((r) => r.data),
+  update: (id: number, payload: { description?: string; category?: string | null }) =>
+    api.patch<CatalogAsset>(`/catalog-assets/${id}`, payload).then((r) => r.data),
+  deactivate: (id: number) => api.post<CatalogAsset>(`/catalog-assets/${id}/deactivate`).then((r) => r.data),
+  reactivate: (id: number) => api.post<CatalogAsset>(`/catalog-assets/${id}/reactivate`).then((r) => r.data),
 };

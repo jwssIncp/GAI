@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { assertExpectedVersion } from '../../../../common/validation/expected-version';
 import { PinoLogger } from 'nestjs-pino';
 import { DataSource } from 'typeorm';
 import {
@@ -24,6 +25,8 @@ import {
   type ProjectRepository,
 } from '../../../projects/domain/ports/project.repository.port';
 import { InventoryPendingIssue } from '../../domain/entities/inventory-pending-issue';
+import { InventoryItem } from '../../../inventory-items/domain/entities/inventory-item';
+import { InventoryItemStatus } from '../../../inventory-items/domain/enums/inventory-item-status.enum';
 import { InventoryPendingIssueAuditOperation } from '../../domain/enums/inventory-pending-issue-audit-operation.enum';
 import { InventoryPendingIssueSeverity } from '../../domain/enums/inventory-pending-issue-severity.enum';
 import { InventoryPendingIssueStatus } from '../../domain/enums/inventory-pending-issue-status.enum';
@@ -184,6 +187,16 @@ export class InventoryPendingIssuesService {
   ): Promise<InventoryPendingIssueResponseDto> {
     const issue = await this.findIssue(projectId, id, actor);
     await this.getProject(projectId, actor, true);
+    if (
+      issue.status !== InventoryPendingIssueStatus.OPEN &&
+      issue.status !== InventoryPendingIssueStatus.IN_REVIEW
+    ) {
+      throw new ConflictException({
+        code: 'PENDING_ISSUE_CLOSED',
+        message: 'Pendência encerrada não pode ser editada.',
+      });
+    }
+    assertExpectedVersion(issue.toProps().updatedAt, dto.expected_updated_at);
     const changes = issue.updateFields({
       type: dto.type,
       status: dto.status,
@@ -269,7 +282,7 @@ export class InventoryPendingIssuesService {
           InventoryPendingIssueType.MISSING_PLATE,
           item.id,
           null,
-          'Item fisico sem placa',
+          'Item físico sem placa',
           { plate: null },
           null,
         );
@@ -284,7 +297,7 @@ export class InventoryPendingIssuesService {
           InventoryPendingIssueType.PHYSICAL_ITEM_WITHOUT_ACCOUNTING_MATCH,
           item.id,
           null,
-          'Item fisico sem correspondencia contabil',
+          'Item físico sem correspondência contábil',
           { plate },
           null,
         );
@@ -299,7 +312,7 @@ export class InventoryPendingIssuesService {
           InventoryPendingIssueType.DESCRIPTION_DIVERGENCE,
           item.id,
           match.id,
-          'Divergencia de descricao',
+          'Divergência de descrição',
           { inventory: props.description },
           { accounting: accountProps.description },
         );
@@ -312,12 +325,19 @@ export class InventoryPendingIssuesService {
           InventoryPendingIssueType.LOCATION_DIVERGENCE,
           item.id,
           match.id,
-          'Divergencia de localizacao',
+          'Divergência de localização',
           { inventory: props.locationText },
           { accounting: accountProps.location },
         );
       }
     }
+
+    created += await this.generatePlateGapIssues(
+      project.organizationId,
+      projectId,
+      actor.id,
+      physical,
+    );
 
     for (const account of accounting) {
       const props = account.toProps();
@@ -329,7 +349,7 @@ export class InventoryPendingIssuesService {
         InventoryPendingIssueType.ACCOUNTING_ITEM_NOT_FOUND,
         null,
         account.id,
-        'Bem contabil nao encontrado no inventario fisico',
+        'Bem contábil não encontrado no inventário físico',
         { plate: props.plate },
         null,
       );
@@ -397,6 +417,88 @@ export class InventoryPendingIssuesService {
     return InventoryPendingIssueResponseDto.fromDomain(saved);
   }
 
+  /**
+   * Furos de placa: faixas da numeração das placas novas (só as numéricas, dos itens
+   * ativos) que ficaram sem uso entre duas placas aplicadas. Cada faixa vira uma
+   * pendência que só se resolve com justificativa. Nenhum item é criado para tapar o
+   * furo. Uma faixa já registrada (em qualquer situação) não é gerada de novo, nem
+   * uma parte dela, quando o furo diminui depois.
+   */
+  private async generatePlateGapIssues(
+    organizationId: number,
+    projectId: number,
+    actorId: number,
+    physical: InventoryItem[],
+  ): Promise<number> {
+    const plates = new Set<number>();
+    for (const item of physical) {
+      const props = item.toProps();
+      if (
+        props.deletedAt ||
+        props.status === InventoryItemStatus.INACTIVE ||
+        props.status === InventoryItemStatus.REMOVED ||
+        !props.newPlate ||
+        !/^\d{1,15}$/.test(props.newPlate)
+      )
+        continue;
+      const plate = Number(props.newPlate);
+      if (plate > 0) plates.add(plate);
+    }
+    const sorted = [...plates].sort((a, b) => a - b);
+    const known = await this.listPlateGapRanges(organizationId, projectId);
+    let created = 0;
+    for (let n = 1; n < sorted.length; n += 1) {
+      const from = sorted[n - 1] + 1;
+      const to = sorted[n] - 1;
+      if (from > to) continue;
+      if (known.some((range) => range.from <= from && to <= range.to)) continue;
+      const range = from === to ? String(from) : `${from}-${to}`;
+      const count = to - from + 1;
+      created += await this.createGeneratedIssue(
+        organizationId,
+        projectId,
+        actorId,
+        InventoryPendingIssueType.PLATE_GAP,
+        null,
+        null,
+        from === to
+          ? `Furo de placa: ${from}`
+          : `Furo de placa: ${from} a ${to}`,
+        { range, from, to, count },
+        null,
+        {
+          description: `${count === 1 ? 'A placa' : `As ${count} placas`} ${from === to ? from : `de ${from} a ${to}`} não ${count === 1 ? 'aparece' : 'aparecem'} em nenhum item ativo do projeto. Ao resolver, justifique (ex.: placa perdida, danificada ou não aplicada).`,
+          metadata: { plate_gap: { from, to } },
+          skipDuplicateCheck: true,
+        },
+      );
+    }
+    return created;
+  }
+
+  private async listPlateGapRanges(organizationId: number, projectId: number) {
+    const ranges: Array<{ from: number; to: number }> = [];
+    for (let page = 1; ; page += 1) {
+      const result = await this.repository.list({
+        page,
+        pageSize: 100,
+        organizationId,
+        projectId,
+        type: InventoryPendingIssueType.PLATE_GAP,
+        includeIgnored: true,
+      });
+      for (const issue of result.items) {
+        const gap = issue.toProps().metadata?.plate_gap as
+          | { from?: unknown; to?: unknown }
+          | undefined;
+        if (typeof gap?.from === 'number' && typeof gap?.to === 'number')
+          ranges.push({ from: gap.from, to: gap.to });
+      }
+      if (page * 100 >= result.total) break;
+    }
+    return ranges;
+  }
+
   private async createGeneratedIssue(
     organizationId: number,
     projectId: number,
@@ -407,15 +509,22 @@ export class InventoryPendingIssuesService {
     title: string,
     oldValue: Record<string, unknown> | null,
     newValue: Record<string, unknown> | null,
+    extra: {
+      description?: string;
+      metadata?: Record<string, unknown>;
+      skipDuplicateCheck?: boolean;
+    } = {},
   ): Promise<number> {
-    const duplicate = await this.repository.findOpenDuplicate({
-      organizationId,
-      projectId,
-      type,
-      inventoryItemId,
-      accountingItemId,
-    });
-    if (duplicate) return 0;
+    if (!extra.skipDuplicateCheck) {
+      const duplicate = await this.repository.findOpenDuplicate({
+        organizationId,
+        projectId,
+        type,
+        inventoryItemId,
+        accountingItemId,
+      });
+      if (duplicate) return 0;
+    }
     const now = new Date();
     const issue = new InventoryPendingIssue({
       id: 0,
@@ -430,7 +539,7 @@ export class InventoryPendingIssuesService {
           ? InventoryPendingIssueSeverity.HIGH
           : InventoryPendingIssueSeverity.MEDIUM,
       title,
-      description: null,
+      description: extra.description ?? null,
       oldValue,
       newValue,
       resolutionNotes: null,
@@ -440,7 +549,7 @@ export class InventoryPendingIssuesService {
       ignoredAt: null,
       createdById: actorId,
       updatedById: actorId,
-      metadata: { generated: true },
+      metadata: { generated: true, ...extra.metadata },
       createdAt: now,
       updatedAt: now,
       deletedAt: null,

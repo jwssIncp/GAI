@@ -25,6 +25,16 @@ export class InventoryItemResponseDto {
   old_plate!: string | null;
 
   @ApiPropertyOptional({ nullable: true })
+  old_plate_2!: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description:
+      'Só na listagem: descrição está no catálogo ativo (nulo se a organização não tem catálogo).',
+  })
+  in_catalog?: boolean | null;
+
+  @ApiPropertyOptional({ nullable: true })
   new_plate!: string | null;
 
   @ApiPropertyOptional({ nullable: true })
@@ -100,6 +110,7 @@ export class InventoryItemResponseDto {
       external_item_id: props.externalItemId,
       sequence: props.sequence,
       old_plate: props.oldPlate,
+      old_plate_2: props.oldPlate2,
       new_plate: props.newPlate,
       unit_text: props.unitText,
       address_text: props.addressText,
