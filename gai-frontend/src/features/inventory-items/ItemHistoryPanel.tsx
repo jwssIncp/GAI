@@ -5,7 +5,6 @@ import { Pagination } from '@/components/base/Pagination';
 import { ErrorState, LoadingState } from '@/components/base/States';
 import { formatDateTime } from '@/utils/format';
 import { userLabel } from '@/utils/userName';
-import type { InventoryItemHistoryEntry } from '@/types/api';
 import { inventoryItemStatusLabels } from './inventoryItemSchemas';
 
 const operationLabels: Record<string, string> = {
