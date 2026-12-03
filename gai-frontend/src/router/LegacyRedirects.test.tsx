@@ -60,7 +60,8 @@ describe("/app/finance abre a 1ª tela financeira permitida", () => {
       .flatMap((r) => r.children ?? [])
       .flatMap((r) => r.children ?? [])
       .find((r) => r.path === "finance");
-    const index = finance?.children?.find((r) => r.index);
+    // O índice fica no grupo do FinanceLayout (as telas de projeto do Financeiro ficam fora dele).
+    const index = finance?.children?.flatMap((r) => [r, ...(r.children ?? [])]).find((r) => r.index);
     expect(isValidElement(index?.element) && index.element.type).toBe(FirstAllowedRedirect);
   });
 });

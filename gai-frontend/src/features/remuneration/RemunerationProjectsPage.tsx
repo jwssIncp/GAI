@@ -106,7 +106,7 @@ export function RemunerationProjectsPage() {
                       <Link
                         className="block truncate text-primary-text hover:underline"
                         title={row.name}
-                        to={`/app/projects/${row.id}/finance/remuneration`}
+                        to={`/app/finance/remuneration/${row.id}`}
                       >
                         {row.name}
                       </Link>

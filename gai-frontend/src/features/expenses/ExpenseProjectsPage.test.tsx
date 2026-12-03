@@ -44,7 +44,7 @@ describe("Financeiro › Despesas (Tela A)", () => {
     const table = within(screen.getByRole("region", { name: "Despesas por projeto" }));
     expect(table.getByText("112,50%")).toHaveClass("text-destructive");
     expect(table.getByText("+2 sem tipo")).toBeInTheDocument();
-    expect(table.getByRole("link", { name: "Projeto 2" })).toHaveAttribute("href", "/app/projects/2/finance");
+    expect(table.getByRole("link", { name: "Projeto 2" })).toHaveAttribute("href", "/app/finance/expenses/2");
     expect(table.getAllByText("Sim")).toHaveLength(1);
     expect(table.getByText(/Subtotal dos projetos exibidos \(2\)/).parentElement).toHaveTextContent("R$ 600,00");
   });

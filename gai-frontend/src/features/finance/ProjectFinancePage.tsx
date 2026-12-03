@@ -1,4 +1,4 @@
-import { Navigate, useParams, useSearchParams } from 'react-router-dom';
+import { Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { PageContainer } from '@/components/base/PageContainer';
 
 import { ProjectExpensesPage } from '@/features/expenses/ProjectExpensesPage';
@@ -12,8 +12,10 @@ export function ProjectFinancePage() {
   const projectId = Number(useParams().projectId);
   const projectLabel = useProjectLabel(projectId);
   const [searchParams] = useSearchParams();
+  // Aberta pelo Financeiro (/app/finance/expenses/:id) ou pelo projeto: o redirecionamento fica no mesmo módulo.
+  const fromFinance = useLocation().pathname.startsWith('/app/finance/');
   if (searchParams.get('tab') === 'payments')
-    return <Navigate to={`/app/projects/${projectId}/finance/remuneration`} replace />;
+    return <Navigate to={fromFinance ? `/app/finance/remuneration/${projectId}` : `/app/projects/${projectId}/finance/remuneration`} replace />;
 
   return (
     <PageContainer>
