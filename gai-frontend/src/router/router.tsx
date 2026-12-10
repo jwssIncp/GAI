@@ -19,6 +19,8 @@ import { FieldAgentPaymentsPage } from "@/features/field-agent-payments/FieldAge
 import { ExpenseProjectsPage } from "@/features/expenses/ExpenseProjectsPage";
 import { AssetTagsPage } from "@/features/asset-tags/AssetTagsPage";
 import { CommissionsPage } from "@/features/commissions/CommissionsPage";
+import { ProjectRemunerationPage } from "@/features/remuneration/ProjectRemunerationPage";
+import { ProjectFinancePage } from "@/features/finance/ProjectFinancePage";
 import { projectRoute } from "./projectRoutes";
 import { BudgetLayout } from "@/features/budgets/BudgetLayout";
 import { BudgetsPage } from "@/features/budgets/BudgetsPage";
@@ -160,74 +162,89 @@ export const router = createBrowserRouter([
           projectRoute,
           {
             path: "finance",
-            element: <FinanceLayout />,
             children: [
-              // /app/finance não tem tela própria: abre a 1ª tela financeira permitida.
-              { index: true, element: <FirstAllowedRedirect section="finance" prefix="/app/finance" /> },
+              // Projeto escolhido nas listas do Financeiro: a tela do projeto abre aqui,
+              // sem sair do Financeiro (menu, trilha e voltar continuam no módulo). A tela
+              // tem cabeçalho próprio, por isso fica fora do FinanceLayout.
               {
-                element: <ProtectedRoute permissions={["dre:read"]} />,
+                element: <ProtectedRoute permissions={navigationPermissions("/app/finance/remuneration")} />,
+                children: [{ path: "remuneration/:projectId", element: <ProjectRemunerationPage /> }],
+              },
+              {
+                element: <ProtectedRoute permissions={navigationPermissions("/app/finance/expenses")} />,
+                children: [{ path: "expenses/:projectId", element: <ProjectFinancePage /> }],
+              },
+              {
+                element: <FinanceLayout />,
                 children: [
+                  // /app/finance não tem tela própria: abre a 1ª tela financeira permitida.
+                  { index: true, element: <FirstAllowedRedirect section="finance" prefix="/app/finance" /> },
                   {
-                    path: "dre",
-                    element: <DreLayout />,
+                    element: <ProtectedRoute permissions={["dre:read"]} />,
                     children: [
-                      { index: true, element: <DreMonthlyPage /> },
-                      { path: "monthly", element: <DreMonthlyRedirect /> },
-                      { path: "statement", element: <DreReportPage /> },
-                      { path: "entries", element: <DreEntriesPage /> },
                       {
-                        path: "entries/:entryId",
-                        element: <DreEntryDetailPage />,
+                        path: "dre",
+                        element: <DreLayout />,
+                        children: [
+                          { index: true, element: <DreMonthlyPage /> },
+                          { path: "monthly", element: <DreMonthlyRedirect /> },
+                          { path: "statement", element: <DreReportPage /> },
+                          { path: "entries", element: <DreEntriesPage /> },
+                          {
+                            path: "entries/:entryId",
+                            element: <DreEntryDetailPage />,
+                          },
+                          { path: "accounts", element: <DreAccountsPage /> },
+                          { path: "periods", element: <DrePeriodsPage /> },
+                        ],
                       },
-                      { path: "accounts", element: <DreAccountsPage /> },
-                      { path: "periods", element: <DrePeriodsPage /> },
                     ],
                   },
-                ],
-              },
-              {
-                element: <ProtectedRoute permissions={["receivables:read"]} />,
-                children: [
-                  { path: "receivables", element: <ReceivablesPage /> },
                   {
-                    path: "receivables/:receivableId",
-                    element: <ReceivableDetailPage />,
+                    element: <ProtectedRoute permissions={["receivables:read"]} />,
+                    children: [
+                      { path: "receivables", element: <ReceivablesPage /> },
+                      {
+                        path: "receivables/:receivableId",
+                        element: <ReceivableDetailPage />,
+                      },
+                    ],
                   },
+                  {
+                    element: (
+                      <ProtectedRoute
+                        permissions={["receivables:read", "receivables:edit"]}
+                      />
+                    ),
+                    children: [
+                      { path: "receivables/new", element: <ReceivableForm /> },
+                    ],
+                  },
+                  {
+                    element: <ProtectedRoute permissions={["cash-flow:read"]} />,
+                    children: [{ path: "cash-flow", element: <CashFlowPage /> }],
+                  },
+                  {
+                    element: <ProtectedRoute permissions={["finance-settings:read"]} />,
+                    children: [
+                      { path: "parameters", element: <FinanceSettingsPage /> },
+                    ],
+                  },
+                  // Mesma permissão do item do menu (uma fonte só: navigation.ts).
+                  ...(
+                    [
+                      ["remuneration", <RemunerationProjectsPage />],
+                      ["field-agent-payments", <FieldAgentPaymentsPage />],
+                      ["expenses", <ExpenseProjectsPage />],
+                      ["asset-tags", <AssetTagsPage />],
+                      ["commissions", <CommissionsPage />],
+                    ] as const
+                  ).map(([path, element]) => ({
+                    element: <ProtectedRoute permissions={navigationPermissions(`/app/finance/${path}`)} />,
+                    children: [{ path, element }],
+                  })),
                 ],
               },
-              {
-                element: (
-                  <ProtectedRoute
-                    permissions={["receivables:read", "receivables:edit"]}
-                  />
-                ),
-                children: [
-                  { path: "receivables/new", element: <ReceivableForm /> },
-                ],
-              },
-              {
-                element: <ProtectedRoute permissions={["cash-flow:read"]} />,
-                children: [{ path: "cash-flow", element: <CashFlowPage /> }],
-              },
-              {
-                element: <ProtectedRoute permissions={["finance-settings:read"]} />,
-                children: [
-                  { path: "parameters", element: <FinanceSettingsPage /> },
-                ],
-              },
-              // Mesma permissão do item do menu (uma fonte só: navigation.ts).
-              ...(
-                [
-                  ["remuneration", <RemunerationProjectsPage />],
-                  ["field-agent-payments", <FieldAgentPaymentsPage />],
-                  ["expenses", <ExpenseProjectsPage />],
-                  ["asset-tags", <AssetTagsPage />],
-                  ["commissions", <CommissionsPage />],
-                ] as const
-              ).map(([path, element]) => ({
-                element: <ProtectedRoute permissions={navigationPermissions(`/app/finance/${path}`)} />,
-                children: [{ path, element }],
-              })),
             ],
           },
           {

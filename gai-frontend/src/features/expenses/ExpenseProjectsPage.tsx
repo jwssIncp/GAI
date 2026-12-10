@@ -95,7 +95,7 @@ export function ExpenseProjectsPage() {
                 {data.items.map((row: ExpenseProjectRow) => (
                   <tr key={row.id} className="hover:bg-primary/[0.05]">
                     <td className="sticky left-0 z-10 max-w-[13rem] border-b bg-card px-3 py-3 font-medium shadow-[12px_0_12px_-12px_hsl(var(--foreground)/0.25)]">
-                      <Link className="block truncate text-primary-text hover:underline" title={row.name} to={`/app/projects/${row.id}/finance`}>
+                      <Link className="block truncate text-primary-text hover:underline" title={row.name} to={`/app/finance/expenses/${row.id}`}>
                         {row.name}
                       </Link>
                     </td>

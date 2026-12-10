@@ -20,6 +20,12 @@ vi.mock("@/features/receivables/financeApi", async (original) => ({
   financeApi: { detail: (id: string) => receivable(id) },
 }));
 
+const projectOne = vi.fn();
+vi.mock("@/components/base/entitySources", async (original) => {
+  const actual = await original<typeof import("@/components/base/entitySources")>();
+  return { ...actual, projectSource: { ...actual.projectSource, one: (id: number) => projectOne(id) } };
+});
+
 function user(permissions: string[]): CurrentUser {
   return {
     id: 2,
@@ -141,6 +147,23 @@ describe("Breadcrumbs fora do projeto", () => {
     expect(await crumbs.findByText("Contrato CT-9 · parcela 1")).toHaveAttribute("aria-current", "page");
     expect(crumbs.queryByText("#12")).not.toBeInTheDocument();
     expect(receivable).toHaveBeenCalledWith("12");
+  });
+
+  it("projeto aberto pela Remuneração por projeto continua no Financeiro, com o nome do projeto", async () => {
+    projectOne.mockResolvedValue({ id: 12, label: "Shopping Leste" });
+    const crumbs = renderAt("/app/finance/remuneration/12", user(["payments:read", "projects:read"]));
+    expect(await crumbs.findByText("Shopping Leste")).toHaveAttribute("aria-current", "page");
+    expect(crumbs.getByRole("link", { name: "Financeiro" })).toHaveAttribute("href", "/app/finance");
+    expect(crumbs.getByRole("link", { name: "Remuneração por projeto" })).toHaveAttribute("href", "/app/finance/remuneration");
+    expect(crumbs.queryByText("Projetos")).not.toBeInTheDocument();
+    expect(projectOne).toHaveBeenCalledWith(12);
+  });
+
+  it("projeto aberto pelas Despesas do Financeiro: Financeiro › Despesas › projeto", async () => {
+    projectOne.mockResolvedValue({ id: 12, label: "Shopping Leste" });
+    const crumbs = renderAt("/app/finance/expenses/12", user(["expenses:read", "projects:read"]));
+    expect(await crumbs.findByText("Shopping Leste")).toHaveAttribute("aria-current", "page");
+    expect(crumbs.getByRole("link", { name: "Despesas" })).toHaveAttribute("href", "/app/finance/expenses");
   });
 
   it("detalhe da classificação da DRE: mesmo rótulo da aba e links nos níveis", () => {

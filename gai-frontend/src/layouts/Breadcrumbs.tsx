@@ -6,7 +6,7 @@ import { useProject } from '@/features/projects/projectQueries';
 import { projectBreadcrumbSteps } from '@/features/projects/projectNavigation';
 import { navigationSectionFor, sectionLabel } from '@/constants/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { companySource, organizationSource, userSource } from '@/components/base/entitySources';
+import { companySource, organizationSource, projectSource, userSource } from '@/components/base/entitySources';
 import { budgetApi } from '@/features/budgets/budgetApi';
 import { financeApi } from '@/features/receivables/financeApi';
 
@@ -18,6 +18,9 @@ const crumbNames: Record<string, (id: number) => Promise<string | null>> = {
   organizations: async (id) => (await organizationSource.one!(id, {}))?.label ?? null,
   budgets: async (id) => (await budgetApi.detail(id)).number ?? null,
   receivables: async (id) => (await financeApi.detail(String(id))).data?.description ?? null,
+  // Projeto aberto a partir das listas do Financeiro (ex.: /app/finance/remuneration/12).
+  remuneration: async (id) => (await projectSource.one!(id, {}))?.label ?? null,
+  expenses: async (id) => (await projectSource.one!(id, {}))?.label ?? null,
 };
 
 function useCrumbName(parts: string[]) {
@@ -86,7 +89,7 @@ const breadcrumbLabels: Record<string, string> = {
  * (ex.: Financeiro › Recebíveis › #12, Financeiro › DRE gerencial › Classificações e ajustes › #5);
  * /app/finance leva à primeira tela financeira permitida.
  */
-const linkable = ['projects', 'budgets', 'organizations', 'users', 'roles', 'companies', 'field-agents', 'finance', 'receivables', 'dre', 'entries'];
+const linkable = ['projects', 'budgets', 'organizations', 'users', 'roles', 'companies', 'field-agents', 'finance', 'receivables', 'dre', 'entries', 'remuneration', 'expenses'];
 
 type Crumb = { label: string; to?: string };
 

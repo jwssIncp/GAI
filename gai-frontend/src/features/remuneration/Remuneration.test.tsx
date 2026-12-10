@@ -307,7 +307,7 @@ describe("Remuneração por projeto (Tela A)", () => {
     });
     mount(<RemunerationProjectsPage />, user(["payments:read"]), "/app/finance/remuneration");
     const table = within(await screen.findByRole("region", { name: "Remuneração por projeto" }));
-    expect(table.getByRole("link", { name: "Alfa" })).toHaveAttribute("href", "/app/projects/1/finance/remuneration");
+    expect(table.getByRole("link", { name: "Alfa" })).toHaveAttribute("href", "/app/finance/remuneration/1");
     expect(table.getByText("32,00%")).toHaveAttribute("title", "Acima do alerta de 30,00% (parâmetros financeiros)");
     expect(table.getByText("não classificado")).toBeInTheDocument();
     expect(table.getByText("Subtotal dos projetos exibidos (2)")).toBeInTheDocument();

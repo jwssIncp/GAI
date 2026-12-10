@@ -135,6 +135,8 @@ function renderPage(user: CurrentUser = admin, path = '/app/projects/20/finance'
           <Routes>
             <Route path="/app/projects/:projectId/finance" element={<ProjectFinancePage />} />
             <Route path="/app/projects/:projectId/finance/remuneration" element={<p>Remuneração (destino do redirecionamento)</p>} />
+            <Route path="/app/finance/expenses/:projectId" element={<ProjectFinancePage />} />
+            <Route path="/app/finance/remuneration/:projectId" element={<p>Remuneração no Financeiro</p>} />
           </Routes>
         </MemoryRouter>
       </AuthContext.Provider>
@@ -158,6 +160,11 @@ describe('Projeto › Despesas (etapa 4)', () => {
   it('?tab=payments (endereço antigo) redireciona para Remuneração', async () => {
     renderPage(admin, '/app/projects/20/finance?tab=payments');
     expect(await screen.findByText('Remuneração (destino do redirecionamento)')).toBeInTheDocument();
+  });
+
+  it('aberta pelo Financeiro, ?tab=payments continua no Financeiro', async () => {
+    renderPage(admin, '/app/finance/expenses/20?tab=payments');
+    expect(await screen.findByText('Remuneração no Financeiro')).toBeInTheDocument();
   });
 
   it('KPIs com "A reembolsar", aviso das antigas sem tipo, resumo com saldo e colunas do INVESTOR', async () => {
