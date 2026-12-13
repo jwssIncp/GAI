@@ -196,7 +196,7 @@ export function KickoffOverviewPage() {
                     header: "Check list",
                     numeric: true,
                     cell: (item) =>
-                      `${item.progress.realized} de ${item.progress.total} (${item.progress.realized_percent}%)`,
+                      `${item.progress.realized} de ${item.progress.total} (${Math.round(item.progress.realized_percent ?? 0)}%)`,
                   },
                   {
                     header: "Situação",
