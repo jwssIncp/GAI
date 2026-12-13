@@ -92,6 +92,19 @@ export class FinanceSettingsValuesDto {
   @IsInt() @Min(1024) expense_attachment_max_bytes!: number;
   @IsInt() @Min(1) @Max(50) expense_attachment_max_files!: number;
   @IsBoolean() require_approval!: boolean;
+  /**
+   * Diária de sábado, domingo ou feriado e dias de pagamento dos técnicos (mensagem ao
+   * técnico do kick-off). Opcionais: versões anteriores não têm, e a mensagem avisa.
+   */
+  @IsOptional() @IsString() @Matches(MONEY) weekend_daily_rate?: string;
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(6)
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  @Max(28, { each: true })
+  technician_payment_days?: number[];
 }
 
 export class PublishFinanceSettingsDto {

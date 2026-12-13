@@ -27,12 +27,16 @@ import {
 import { ProjectActorContext } from '../projects/application/services/project-scope.service';
 import {
   CommunicationQueryDto,
+  ListOrganizationPreparationsQueryDto,
   CreatePreparationDto,
   CreateTemplateDto,
   HistoryQueryDto,
   RestoreEmailDto,
   RevisionDto,
   SaveEmailDto,
+  SaveMessageDto,
+  RenameQuestionDto,
+  RestoreMessageDto,
   TransitionDto,
   SaveAnswersDto,
   UpdatePreparationDto,
@@ -376,6 +380,131 @@ export class ProjectPreparationController {
       actor(req),
     );
   }
+  @Get(':id/questions/:questionId/label')
+  @RequirePermissions('project-preparation:read', 'project-preparation:edit')
+  @ApiOperation({
+    summary:
+      'Nome do item no modelo atual e o texto original (edição na linha)',
+  })
+  questionLabel(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Param('id', ParseIntPipe) id: number,
+    @Param('questionId') questionId: string,
+    @Req() req: PreparationRequest,
+  ) {
+    return this.service.questionLabel(projectId, id, questionId, actor(req));
+  }
+  @Put(':id/questions/:questionId/label')
+  @RequirePermissions('project-preparation:read', 'project-preparation:edit')
+  @ApiOperation({
+    summary:
+      'Editar o nome do item: nova versão do modelo; kick-offs em andamento recebem o novo texto',
+  })
+  renameQuestion(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Param('id', ParseIntPipe) id: number,
+    @Param('questionId') questionId: string,
+    @Body() dto: RenameQuestionDto,
+    @Req() req: PreparationRequest,
+  ) {
+    return this.service.renameQuestion(
+      projectId,
+      id,
+      questionId,
+      dto,
+      actor(req),
+    );
+  }
+  @Get(':id/guidance')
+  @RequirePermissions('project-preparation:read')
+  @ApiOperation({
+    summary:
+      'Mensagem ao técnico (WhatsApp) gerada pelo modelo, com a versão editada (se houver) e aviso de desatualizada; não envia',
+  })
+  guidanceMessage(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: PreparationRequest,
+  ) {
+    return this.service.message('guidance', projectId, id, actor(req));
+  }
+  @Put(':id/guidance')
+  @RequirePermissions('project-preparation:read', 'project-preparation:edit')
+  @ApiOperation({
+    summary: 'Salvar a versão editada: Mensagem ao técnico (WhatsApp)',
+  })
+  saveGuidanceMessage(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: SaveMessageDto,
+    @Req() req: PreparationRequest,
+  ) {
+    return this.service.saveMessage('guidance', projectId, id, dto, actor(req));
+  }
+  @Delete(':id/guidance')
+  @RequirePermissions('project-preparation:read', 'project-preparation:edit')
+  @ApiOperation({
+    summary: 'Restaurar a original: Mensagem ao técnico (WhatsApp)',
+  })
+  restoreGuidanceMessage(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: RestoreMessageDto,
+    @Req() req: PreparationRequest,
+  ) {
+    return this.service.restoreMessage(
+      'guidance',
+      projectId,
+      id,
+      dto.version,
+      actor(req),
+    );
+  }
+  @Get(':id/group-message')
+  @RequirePermissions('project-preparation:read')
+  @ApiOperation({
+    summary:
+      'Mensagem do grupo de WhatsApp gerada pelo modelo, com a versão editada (se houver) e aviso de desatualizada; não envia',
+  })
+  groupMessage(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: PreparationRequest,
+  ) {
+    return this.service.message('group', projectId, id, actor(req));
+  }
+  @Put(':id/group-message')
+  @RequirePermissions('project-preparation:read', 'project-preparation:edit')
+  @ApiOperation({
+    summary: 'Salvar a versão editada: Mensagem do grupo de WhatsApp',
+  })
+  saveGroupMessage(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: SaveMessageDto,
+    @Req() req: PreparationRequest,
+  ) {
+    return this.service.saveMessage('group', projectId, id, dto, actor(req));
+  }
+  @Delete(':id/group-message')
+  @RequirePermissions('project-preparation:read', 'project-preparation:edit')
+  @ApiOperation({
+    summary: 'Restaurar a original: Mensagem do grupo de WhatsApp',
+  })
+  restoreGroupMessage(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: RestoreMessageDto,
+    @Req() req: PreparationRequest,
+  ) {
+    return this.service.restoreMessage(
+      'group',
+      projectId,
+      id,
+      dto.version,
+      actor(req),
+    );
+  }
   @Get(':id/communication')
   @RequirePermissions('project-preparation:read')
   @ApiOperation({
@@ -397,6 +526,18 @@ export class ProjectPreparationController {
 @UseGuards(SessionAuthGuard, PermissionsGuard)
 export class PreparationSummaryController {
   constructor(private readonly service: PreparationService) {}
+  @Get()
+  @RequirePermissions('project-preparation:read')
+  @ApiOperation({
+    summary:
+      'Lista geral de kick-offs (ou checklists) da organização, com busca, situação e progresso',
+  })
+  listOrganization(
+    @Query() query: ListOrganizationPreparationsQueryDto,
+    @Req() req: PreparationRequest,
+  ) {
+    return this.service.listOrganization(query, actor(req));
+  }
   @Get('open-summary')
   @RequirePermissions('project-preparation:read')
   @ApiOperation({

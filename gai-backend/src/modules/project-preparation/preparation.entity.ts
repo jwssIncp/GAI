@@ -56,6 +56,11 @@ export class PreparationTemplateVersionEntity extends OrganizationRecord {
   @Column({ type: 'json' }) questions!: PreparationQuestion[];
   /** E-mail ao cliente desta versão do modelo (tópicos, textos e pendências). */
   @Column({ type: 'json', nullable: true }) email!: EmailTemplate | null;
+  /** Mensagem ao técnico desta versão do modelo (WhatsApp). */
+  @Column({ type: 'json', nullable: true }) guidance!: EmailTemplate | null;
+  /** Mensagem do grupo de WhatsApp desta versão do modelo. */
+  @Column({ name: 'group_message', type: 'json', nullable: true })
+  groupMessage!: EmailTemplate | null;
   @Column({ name: 'created_by_id', ...FOREIGN_KEY_COLUMN })
   createdById!: number;
 }
@@ -129,6 +134,50 @@ export class ProjectPreparationEntity extends OrganizationRecord {
     nullable: true,
   })
   emailUpdatedAt!: Date | null;
+  /** Mensagem ao técnico editada (texto simples), com os mesmos controles do e-mail. */
+  @Column({ name: 'guidance_text', type: 'text', nullable: true })
+  guidanceText!: string | null;
+  @Column({ name: 'guidance_source_revision', type: 'int', nullable: true })
+  guidanceSourceRevision!: number | null;
+  @Column({ name: 'guidance_version', type: 'int', default: 0 })
+  guidanceVersion!: number;
+  @Column({
+    name: 'guidance_updated_by_id',
+    ...FOREIGN_KEY_COLUMN,
+    nullable: true,
+  })
+  guidanceUpdatedById!: number | null;
+  @Column({
+    name: 'guidance_updated_at',
+    type: 'datetime',
+    precision: 3,
+    nullable: true,
+  })
+  guidanceUpdatedAt!: Date | null;
+  /** Mensagem do grupo editada (texto simples), com os mesmos controles. */
+  @Column({ name: 'group_message_text', type: 'text', nullable: true })
+  groupMessageText!: string | null;
+  @Column({
+    name: 'group_message_source_revision',
+    type: 'int',
+    nullable: true,
+  })
+  groupMessageSourceRevision!: number | null;
+  @Column({ name: 'group_message_version', type: 'int', default: 0 })
+  groupMessageVersion!: number;
+  @Column({
+    name: 'group_message_updated_by_id',
+    ...FOREIGN_KEY_COLUMN,
+    nullable: true,
+  })
+  groupMessageUpdatedById!: number | null;
+  @Column({
+    name: 'group_message_updated_at',
+    type: 'datetime',
+    precision: 3,
+    nullable: true,
+  })
+  groupMessageUpdatedAt!: Date | null;
   @UpdateDateColumn({ name: 'updated_at', type: 'datetime', precision: 3 })
   updatedAt!: Date;
 }

@@ -23,7 +23,7 @@ import type {
  */
 
 const PLACEHOLDER =
-  /\{(?:(q|notes|addresses):([a-z][a-z0-9_-]{1,79})(?:\.(name|phone|start|end))?|(organization|client|deadline|greeting))\}/g;
+  /\{(?:(q|notes|addresses|payment):([a-z][a-z0-9_-]{1,79})(?:\.(name|phone|start|end))?|(organization|client|deadline|greeting|daily_rate|weekend_rate))\}/g;
 const ANY_BRACES = /\{[^{}]*\}/g;
 const OPERATORS = [
   'equals',
@@ -76,6 +76,11 @@ export function validateEmailTemplate(
       const [, kind, id, field] = match;
       if (!kind) continue;
       const q = question(id, where);
+      if (
+        kind === 'payment' &&
+        (field || !['date_range', 'schedule'].includes(q.type))
+      )
+        invalid(`E-mail do modelo: {payment:${id}} exige pergunta de período`);
       if (kind === 'addresses' && q.type !== 'unit_allocations')
         invalid(
           `E-mail do modelo: {addresses:${id}} exige pergunta de endereços`,
@@ -178,6 +183,7 @@ export function validateEmailTemplate(
     footer: blocks(raw.footer, 'footer'),
     pending_title: pendingTitle,
     pendings: raw.pendings.map((l, i) => line(l, `pendings[${i + 1}]`)),
+    ...(raw.compact === true ? { compact: true } : {}),
   };
 }
 
@@ -199,10 +205,37 @@ export interface EmailContext {
   meetingDate: string;
   now: Date;
   units: EmailUnit[];
+  /** Parâmetros financeiros vigentes (mensagem ao técnico); ausentes deixam o marcador vazio. */
+  finance?: {
+    dailyRate: string | null;
+    weekendRate: string | null;
+    paymentDays: number[] | null;
+  };
 }
 
 const civilBr = (value: string) => value.split('-').reverse().join('/');
 const number = (value: number) => value.toLocaleString('pt-BR');
+const money = (value: string | null | undefined) =>
+  value
+    ? Number(value).toLocaleString('pt-BR', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })
+    : '';
+
+/**
+ * Próximo dia de pagamento a partir do último dia de campo (sem ele, de hoje): o primeiro
+ * dia da lista maior que o dia da data; passado o último, o primeiro do mês seguinte.
+ */
+export function nextPaymentDate(civil: string, days: number[]) {
+  const [y, m, d] = civil.split('-').map(Number);
+  const sorted = [...days].sort((a, b) => a - b);
+  const day = sorted.find((value) => d < value);
+  const date = day
+    ? new Date(Date.UTC(y, m - 1, day))
+    : new Date(Date.UTC(y, m, sorted[0]));
+  return `${String(date.getUTCDate()).padStart(2, '0')}/${String(date.getUTCMonth() + 1).padStart(2, '0')}/${date.getUTCFullYear()}`;
+}
 
 /** Primeira sexta-feira depois da data (dd/mm). */
 export function firstFridayAfter(civil: string) {
@@ -302,6 +335,20 @@ export function renderEmail(email: EmailTemplate, ctx: EmailContext) {
     client: () => ctx.clientName.toUpperCase(),
     deadline: () => firstFridayAfter(ctx.meetingDate),
     greeting: () => greetingAt(ctx.now),
+    daily_rate: () => money(ctx.finance?.dailyRate),
+    weekend_rate: () => money(ctx.finance?.weekendRate),
+  };
+  const payment = (id: string) => {
+    const days = ctx.finance?.paymentDays;
+    if (!days?.length) return '';
+    const end = (answerOf(id)?.value as { end?: unknown } | null)?.end;
+    const today = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Sao_Paulo',
+    }).format(ctx.now);
+    return nextPaymentDate(
+      typeof end === 'string' && isCivilDate(end) ? end : today,
+      days,
+    );
   };
   /** Texto da linha, ou null quando algum marcador fica vazio. */
   const fill = (value: string) => {
@@ -315,7 +362,9 @@ export function renderEmail(email: EmailTemplate, ctx: EmailContext) {
             ? (answerOf(id!)?.notes?.trim() ?? '')
             : kind === 'addresses'
               ? addresses(id!)
-              : formatted(id!, field);
+              : kind === 'payment'
+                ? payment(id!)
+                : formatted(id!, field);
         if (!v) missing = true;
         return v;
       },
@@ -357,17 +406,22 @@ export function renderEmail(email: EmailTemplate, ctx: EmailContext) {
     if (lines) push(b, lines);
   });
   let n = 0;
+  const topics: string[][] = [];
   email.topics.forEach((b) => {
     const lines = block(b);
     if (!lines) return;
     n += 1;
     lines[0] = `${String(n).padStart(2, '0')}- ${lines[0]}`;
-    paragraphs.push(lines);
+    topics.push(lines);
   });
-  email.footer.forEach((b) => {
+  if (email.compact && topics.length) paragraphs.push(topics.flat());
+  else paragraphs.push(...topics);
+  const footer = email.footer.flatMap((b) => {
     const lines = block(b);
-    if (lines) paragraphs.push(lines);
+    return lines ? [lines] : [];
   });
+  if (email.compact && footer.length) paragraphs.push(footer.flat());
+  else paragraphs.push(...footer);
   const pendings = resolve(email.pendings);
   if (pendings.length)
     paragraphs.push(

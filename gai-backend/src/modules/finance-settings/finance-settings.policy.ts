@@ -85,6 +85,8 @@ export function defaultFinanceSettingsValues(
     expense_attachment_max_bytes: 8 * 1024 * 1024,
     expense_attachment_max_files: 2,
     require_approval: true,
+    weekend_daily_rate: '200.00',
+    technician_payment_days: [10, 25],
   };
 }
 
@@ -211,6 +213,21 @@ export function normalizeFinanceSettingsValues(
     expense_attachment_max_bytes: dto.expense_attachment_max_bytes,
     expense_attachment_max_files: dto.expense_attachment_max_files,
     require_approval: dto.require_approval,
+    ...(dto.weekend_daily_rate !== undefined
+      ? {
+          weekend_daily_rate: money(
+            dto.weekend_daily_rate,
+            'Diária de sábado, domingo ou feriado',
+          ),
+        }
+      : {}),
+    ...(dto.technician_payment_days !== undefined
+      ? {
+          technician_payment_days: [
+            ...new Set(dto.technician_payment_days),
+          ].sort((a, b) => a - b),
+        }
+      : {}),
   };
 }
 

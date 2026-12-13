@@ -21,6 +21,8 @@ import { ConfirmDialog, ModalForm, DrawerForm } from "@/components/ui/dialog";
 import { usePermissions } from "@/features/auth/usePermissions";
 import { canMutateProjectOperations } from "@/features/projects/projectLifecycle";
 import { PendingIssueDetailDrawer } from "@/features/pending-issues/PendingIssueDetailDrawer";
+import { usePreparations } from "@/features/project-preparation/preparationQueries";
+import { TechnicianMessageDialog } from "@/features/project-preparation/TechnicianMessageDialog";
 import { formatDate, formatDateTime } from "@/utils/format";
 import { userLabel } from "@/utils/userName";
 import {
@@ -1685,6 +1687,11 @@ function ChecklistSections({
                           ? ` · Prazo ${formatDate(task.dueDate)}`
                           : ""}
                       </span>
+                      {isTechnicianMessageTask(task) ? (
+                        <TechnicianMessageButton project={project} channel="guidance" />
+                      ) : isGroupMessageTask(task) ? (
+                        <TechnicianMessageButton project={project} channel="group-message" />
+                      ) : null}
                       <Button
                         variant="ghost"
                         size="sm"
@@ -1705,6 +1712,66 @@ function ChecklistSections({
         );
       })}
     </div>
+  );
+}
+
+/** Tarefa "PASSAR INFORMAÇÕES DO PROJETO PADRÃO VIA WHATSAPP" (pelo ID do modelo de referência ou pelo nome). */
+function isTechnicianMessageTask(task: Task) {
+  return (
+    task.definition.id === "field_coordination_01" ||
+    /PASSAR INF/i.test(task.title)
+  );
+}
+
+/** Tarefa "CRIAR GRUPO WHATSAPP PROJETO" (pelo ID do modelo de referência ou pelo nome). */
+function isGroupMessageTask(task: Task) {
+  return (
+    task.definition.id === "project_coordination_03" ||
+    /CRIAR GRUPO WHATSAPP/i.test(task.title)
+  );
+}
+
+/**
+ * Mensagens de WhatsApp nas tarefas, como no sistema anterior, geradas no servidor com os dados
+ * do kick-off do projeto (o mais recente não excluído): "Mensagem do projeto" (ao técnico) e
+ * "Gerar mensagem do grupo".
+ */
+function TechnicianMessageButton({
+  project,
+  channel,
+}: {
+  project: number;
+  channel: "guidance" | "group-message";
+}) {
+  const permissions = usePermissions();
+  const canRead = permissions.hasPermission("project-preparation:read");
+  const [open, setOpen] = useState(false);
+  const list = usePreparations(canRead ? project : 0);
+  if (!canRead) return null;
+  const kickoff = (list.data?.items ?? [])
+    .filter((item) => item.kind === "kickoff" && item.status !== "archived")
+    .sort((a, b) => b.id - a.id)[0];
+  return (
+    <>
+      <Button
+        variant="secondary"
+        size="sm"
+        disabled={!kickoff}
+        title={kickoff ? undefined : "Este projeto ainda não tem kick-off."}
+        onClick={() => setOpen(true)}
+      >
+        {channel === "group-message" ? "Gerar mensagem do grupo" : "Mensagem do projeto"}
+      </Button>
+      {open && kickoff ? (
+        <TechnicianMessageDialog
+          projectId={project}
+          instance={kickoff.id}
+          canEdit={permissions.hasPermission("project-preparation:edit")}
+          channel={channel}
+          onClose={() => setOpen(false)}
+        />
+      ) : null}
+    </>
   );
 }
 

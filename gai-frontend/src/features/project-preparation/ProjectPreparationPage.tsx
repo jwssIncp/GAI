@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { Download, Printer } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
@@ -25,7 +25,12 @@ import {
 } from './PreparationForms';
 import { TemplateManager } from './TemplateManager';
 import { ClientEmailPanel } from './ClientEmailPanel';
+import { TechnicianMessageDialog } from './TechnicianMessageDialog';
 import { QuestionTable } from './QuestionRows';
+import { COLUMN_KEYS, isColumnOrder } from './columnOrder';
+import { RenameItemDialog } from './RenameItemDialog';
+import { useAutoRefresh } from './useAutoRefresh';
+import { useViewState } from '@/features/receivables/useViewPreference';
 import { PreparationActionDialog, type PreparationAction } from './PreparationActionDialog';
 import {
   preparationApi,
@@ -91,7 +96,11 @@ export function ProjectPreparationPage() {
   const templates = usePreparationTemplates(
     context.data?.project.organization_id,
   );
-  const [selected, setSelected] = useState<number>();
+  // ?id= abre um kick-off específico (vindo da lista geral da aba Kick-off).
+  const [selected, setSelected] = useState<number | undefined>(() => {
+    const id = Number(new URLSearchParams(location.search).get('id'));
+    return Number.isSafeInteger(id) && id > 0 ? id : undefined;
+  });
   const [createOpen, setCreateOpen] = useState(false);
   const [modelsOpen, setModelsOpen] = useState(false);
   const [listHidden, setListHidden] = useState(false);
@@ -116,6 +125,16 @@ export function ProjectPreparationPage() {
     ? selected
     : items[0]?.id;
   const detail = usePreparation(projectId, selection);
+  // Com a tela parada, recarrega a cada 15 s e avisa quando outro usuário mudou algo.
+  useAutoRefresh({
+    enabled: Boolean(detail.data),
+    data: detail.data,
+    refetch: () => detail.refetch(),
+    onRemoteChange: () => {
+      setMessage('Dados atualizados por outro usuário.');
+      void list.refetch();
+    },
+  });
   const title = `${kindLabels[kind]} · ${context.data?.project.name ?? 'Preparação do projeto'}`;
   const canCreate =
     permissions.hasPermission('project-preparation:edit') &&
@@ -479,6 +498,13 @@ function PreparationDetail({
   const [filter, setFilter] = useState<SituationFilter>('all');
   const [hiddenGroups, setHiddenGroups] = useState<string[]>([]);
   const [action, setAction] = useState<PreparationAction>();
+  const [renaming, setRenaming] = useState<string>();
+  // Ordem das colunas arrastada pelo usuário, lembrada neste navegador (por usuário).
+  const [columnOrder, setColumnOrder] = useViewState(
+    'preparation.columns',
+    [...COLUMN_KEYS],
+    isColumnOrder,
+  );
   const prefill = usePreparationMutation(projectId, () =>
     preparationApi.prefill(projectId, instance.id, instance.revision),
   );
@@ -594,7 +620,7 @@ function PreparationDetail({
           </Button>
         ) : null}
         <Button variant="secondary" onClick={() => setPreviewOpen(true)}>
-          Orientação técnica
+          Mensagem ao técnico
         </Button>
         <Button variant="secondary" onClick={() => window.print()}>
           <Printer size={15} /> Imprimir
@@ -688,6 +714,9 @@ function PreparationDetail({
                 projectId={projectId}
                 instance={instance}
                 onEdit={setQuestionId}
+                onRename={canEdit ? setRenaming : undefined}
+                columnOrder={columnOrder}
+                onReorder={setColumnOrder}
               />
             ) : (
               <p className="px-5 py-4 text-sm text-muted-foreground">
@@ -711,6 +740,18 @@ function PreparationDetail({
             onMessage(
               'Resposta salva. Progresso e condições atualizados pelo servidor.',
             );
+          }}
+        />
+      ) : null}
+      {renaming ? (
+        <RenameItemDialog
+          projectId={projectId}
+          instance={instance.id}
+          questionId={renaming}
+          onClose={() => setRenaming(undefined)}
+          onDone={(text) => {
+            setRenaming(undefined);
+            onMessage(text);
           }}
         />
       ) : null}
@@ -746,9 +787,14 @@ function PreparationDetail({
         />
       ) : null}
       {previewOpen ? (
-        <CommunicationPanel
+        <TechnicianMessageDialog
           projectId={projectId}
           instance={instance.id}
+          canEdit={
+            permissions.hasPermission('project-preparation:edit') &&
+            instance.status !== 'archived' &&
+            canMutateProjectOperations(context.project.status)
+          }
           onClose={() => setPreviewOpen(false)}
         />
       ) : null}
@@ -801,6 +847,13 @@ function HistoryPanel({
     EMAIL_EDITED: 'E-mail ao cliente editado',
     EMAIL_RESTORED: 'E-mail ao cliente restaurado ao original',
     ANSWERS_PREFILLED: 'Respostas preenchidas com dados do projeto',
+    GUIDANCE_GENERATED: 'Mensagem ao técnico gerada',
+    GUIDANCE_EDITED: 'Mensagem ao técnico editada',
+    GUIDANCE_RESTORED: 'Mensagem ao técnico restaurada ao original',
+    GROUP_MESSAGE_GENERATED: 'Mensagem do grupo gerada',
+    GROUP_MESSAGE_EDITED: 'Mensagem do grupo editada',
+    GROUP_MESSAGE_RESTORED: 'Mensagem do grupo restaurada ao original',
+    QUESTION_RENAMED: 'Texto do item alterado no modelo',
   };
   return (
     <DrawerForm
@@ -936,91 +989,5 @@ function HistoryChange({ changes }: { changes: Record<string, unknown> }) {
       ) : null}
       {changes.revision ? <p>Revisão {String(changes.revision)}</p> : null}
     </div>
-  );
-}
-function CommunicationPanel({
-  projectId,
-  instance,
-  onClose,
-}: {
-  projectId: number;
-  instance: number;
-  onClose: () => void;
-}) {
-  const client = useQueryClient();
-  const preview = useMutation({
-    mutationFn: (channel: 'email' | 'guidance') =>
-      preparationApi.communication(projectId, instance, channel),
-    onSuccess: () =>
-      client.invalidateQueries({
-        queryKey: [...preparationKeys.project(projectId), 'history', instance],
-      }),
-  });
-  const [copyMessage, setCopyMessage] = useState('');
-  async function copy() {
-    if (!preview.data) return;
-    try {
-      await navigator.clipboard.writeText(
-        `${preview.data.subject}\n\n${preview.data.body}`,
-      );
-      setCopyMessage('Texto copiado. Nenhuma mensagem foi enviada.');
-    } catch {
-      setCopyMessage(
-        'Não foi possível copiar. Selecione e copie o texto da prévia.',
-      );
-    }
-  }
-  return (
-    <ModalForm
-      open
-      onOpenChange={(open) => !open && onClose()}
-      title="Orientação técnica"
-    >
-      <div className="grid gap-4">
-        <p className="text-sm text-muted-foreground">
-          Revise o conteúdo antes de copiar. Destinatário não definido; nenhuma
-          mensagem será enviada por esta tela.
-        </p>
-        {/* O e-mail ao cliente tem tela própria ("Gerar e-mail cliente"), pelo modelo da organização. */}
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="secondary"
-            disabled={preview.isPending}
-            onClick={() => {
-              setCopyMessage('');
-              preview.mutate('guidance');
-            }}
-          >
-            Gerar orientação técnica
-          </Button>
-        </div>
-        {preview.isPending ? (
-          <LoadingState label="Preparando conteúdo" />
-        ) : preview.isError ? (
-          <ErrorState message={(preview.error as Error).message} />
-        ) : preview.data ? (
-          <>
-            <h3 className="font-semibold">{preview.data.subject}</h3>
-            <textarea
-              aria-label="Conteúdo da prévia"
-              readOnly
-              className="min-h-80 w-full rounded-lg border bg-background p-3 text-sm"
-              value={preview.data.body}
-            />
-            <Button onClick={() => void copy()}>Copiar texto revisado</Button>
-          </>
-        ) : (
-          <EmptyState
-            title="Escolha o conteúdo da prévia"
-            description="O texto será gerado somente a partir deste projeto e das respostas aplicáveis."
-          />
-        )}
-        {copyMessage ? (
-          <p role="status" className="text-sm text-primary">
-            {copyMessage}
-          </p>
-        ) : null}
-      </div>
-    </ModalForm>
   );
 }

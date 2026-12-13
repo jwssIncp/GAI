@@ -36,6 +36,9 @@ export type FinanceSettingsValues = {
   expense_attachment_max_bytes: number;
   expense_attachment_max_files: number;
   require_approval: boolean;
+  /** Mensagem ao técnico do kick-off. Versões antigas não têm. */
+  weekend_daily_rate?: string;
+  technician_payment_days?: number[];
 };
 
 export type FinanceSettingsVersion = {

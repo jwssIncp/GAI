@@ -1141,4 +1141,409 @@ describe('Project preparation: real HTTP persistence, RBAC and tenant isolation'
       );
     },
   );
+  it('lista geral: kick-offs de todos os projetos da organização, com busca sem acento, situação e progresso', async () => {
+    await grant(['project-preparation:read']);
+    const open = (
+      await post(`/api/v1/projects/${secondProject}/preparations`, {
+        template_id: template,
+        title: 'São Lourenço Indústria',
+      })
+    ).body as { id: number };
+    const done = (
+      await post(`/api/v1/projects/${project}/preparations`, {
+        template_id: template,
+        title: 'Lourenço Concluído',
+      })
+    ).body as { id: number };
+    await patch(`${base()}/${done.id}/answers`, {
+      revision: 1,
+      answers: [{ ...answer('flag', false), realized: true }],
+    });
+    await post(`${base()}/${done.id}/approve`, { revision: 2 }, admin, 200);
+    const foreignModel = await post(
+      `/api/v1/organizations/${otherOrg}/preparation-templates`,
+      { name: 'Modelo B lista', kind: 'kickoff', questions: [q('private')] },
+      platform,
+    );
+    await post(
+      `/api/v1/projects/${otherProject}/preparations`,
+      { template_id: foreignModel.body.id as number, title: 'Lourenço da B' },
+      platform,
+    );
+    const list = async (query: string, token = admin) =>
+      (await get(`/api/v1/project-preparations?${query}`, token)).body as {
+        items: Array<{
+          id: number;
+          title: string;
+          project_id: number;
+          project_name: string;
+          status: string;
+          progress: { realized: number; total: number };
+        }>;
+        total: number;
+      };
+    // Busca sem acento e sem maiúsculas; outra organização nunca aparece.
+    const found = await list('search=LOURENCO');
+    expect(found.items.map((item) => item.id)).toEqual([open.id, done.id]);
+    expect(found.items[0]).toMatchObject({
+      title: 'São Lourenço Indústria',
+      project_id: secondProject,
+      project_name: 'Preparação A2',
+      status: 'draft',
+    });
+    expect(found.items[1].progress).toMatchObject({ realized: 1 });
+    // Também pelo nome do projeto.
+    expect(
+      (await list('search=preparacao a2')).items.some((i) => i.id === open.id),
+    ).toBe(true);
+    expect((await list('search=lourenco&status=approved')).items).toEqual([
+      expect.objectContaining({ id: done.id }),
+    ]);
+    expect(
+      (await list('search=lourenco&status=open')).items.map((i) => i.id),
+    ).toEqual([open.id]);
+    expect((await list('search=lourenco&page_size=1&page=2')).items).toEqual([
+      expect.objectContaining({ id: done.id }),
+    ]);
+    // Usuário da organização com leitura vê a mesma lista; sem leitura, 403.
+    expect((await list('search=lourenco', user)).total).toBe(2);
+    await grant([]);
+    await get('/api/v1/project-preparations', user, 403);
+    // Plataforma: só com a organização escolhida.
+    expect((await list('search=lourenco', platform)).items).toEqual([]);
+    expect(
+      (await list(`search=lourenco&organization_id=${otherOrg}`, platform))
+        .items,
+    ).toEqual([expect.objectContaining({ title: 'Lourenço da B' })]);
+    await get(
+      `/api/v1/project-preparations?organization_id=${otherOrg}`,
+      admin,
+      403,
+    );
+  });
+  it('mensagem ao técnico: gera com Parâmetros financeiros, avisa faltantes, edita, restaura e usa o modelo atual em kick-off antigo', async () => {
+    await grant(['project-preparation:read', 'project-preparation:edit']);
+    const guidance = {
+      subject: 'Mensagem {client}',
+      compact: true,
+      header: [{ lines: [{ text: 'TÉCNICO' }] }],
+      topics: [
+        {
+          title: 'Itens',
+          inline: true,
+          empty: '—',
+          lines: [{ text: '{q:quantity}' }],
+        },
+        {
+          title: 'Valor',
+          inline: true,
+          empty: 'a definir',
+          lines: [{ text: 'R$ {daily_rate}' }],
+        },
+      ],
+      footer: [],
+      pending_title: 'ORIENTAÇÕES BÁSICAS',
+      pendings: [{ text: 'Fim de semana: R$ {weekend_rate}.' }],
+    };
+    // Kick-off criado antes de o modelo ter mensagem: 409 até o modelo ganhar uma.
+    const model = (
+      await post(templates, {
+        name: 'Modelo mensagem',
+        kind: 'kickoff',
+        questions: questions(),
+      })
+    ).body as { id: number; current_version: number };
+    const old = (
+      await post(base(), { template_id: model.id, title: 'Cliente Mensagem' })
+    ).body as { id: number };
+    await get(`${base()}/${old.id}/guidance`, admin, 409);
+    await patch(`${templates}/${model.id}`, {
+      name: 'Modelo mensagem',
+      questions: questions(),
+      guidance,
+      expected_version: model.current_version,
+    });
+    await patch(`${base()}/${old.id}/answers`, {
+      revision: 1,
+      answers: [answer('quantity', 1500)],
+    });
+    let view = await get(`${base()}/${old.id}/guidance`);
+    expect(view.body.text).toContain('01- Itens: 1.500');
+    // Só os parâmetros que o modelo usa (este não tem {payment:}).
+    expect(view.body.missing_settings).toEqual([
+      'default_daily_rate',
+      'weekend_daily_rate',
+    ]);
+    // Parâmetros sem os campos novos (versão antiga): a diária entra, o fim de semana não.
+    const defaults = (await get('/api/v1/finance-settings/defaults'))
+      .body as Record<string, unknown>;
+    const {
+      weekend_daily_rate: _w,
+      technician_payment_days: _d,
+      ...older
+    } = defaults;
+    void _w;
+    void _d;
+    await post('/api/v1/finance-settings', {
+      valid_from: '2020-01-01',
+      reason: 'Parâmetros do teste',
+      values: older,
+    });
+    view = await get(`${base()}/${old.id}/guidance`);
+    expect(view.body.text).toContain('02- Valor: R$ 185,00');
+    expect(view.body.text).not.toContain('Fim de semana');
+    expect(view.body.missing_settings).toEqual(['weekend_daily_rate']);
+    await post('/api/v1/finance-settings', {
+      valid_from: '2020-02-01',
+      reason: 'Diária de fim de semana',
+      values: { ...defaults, weekend_daily_rate: '210.00' },
+    });
+    view = await get(`${base()}/${old.id}/guidance`);
+    expect(view.body.text).toContain('01- Fim de semana: R$ 210,00.');
+    expect(view.body.missing_settings).toEqual([]);
+
+    // Edição com concorrência própria; aviso quando as respostas mudam; restaurar.
+    const put = (body: object, status = 200) =>
+      request(app.getHttpServer())
+        .put(`${base()}/${old.id}/guidance`)
+        .set(auth())
+        .send(body)
+        .expect(status);
+    view = await put({
+      version: 0,
+      source_revision: 2,
+      text: 'Texto do técnico',
+    });
+    expect(view.body).toMatchObject({
+      edited: true,
+      stale: false,
+      version: 1,
+      text: 'Texto do técnico',
+    });
+    await put({ version: 0, source_revision: 2, text: 'Conflitante' }, 409);
+    await patch(`${base()}/${old.id}/answers`, {
+      revision: 2,
+      answers: [answer('quantity', 10)],
+    });
+    view = await get(`${base()}/${old.id}/guidance`);
+    expect(view.body).toMatchObject({ edited: true, stale: true });
+    const restored = await request(app.getHttpServer())
+      .delete(`${base()}/${old.id}/guidance`)
+      .set(auth())
+      .send({ version: 1 })
+      .expect(200);
+    expect(restored.body).toMatchObject({ edited: false, version: 2 });
+    expect(restored.body.text).toContain('01- Itens: 10');
+
+    // Só leitura gera; editar exige permissão. Histórico sem o texto (dados pessoais).
+    await grant(['project-preparation:read']);
+    await get(`${base()}/${old.id}/guidance`, user);
+    await request(app.getHttpServer())
+      .put(`${base()}/${old.id}/guidance`)
+      .set(auth(user))
+      .send({ version: 2, source_revision: 3, text: 'x' })
+      .expect(403);
+    const history = await get(`${base()}/${old.id}/history`);
+    expect(JSON.stringify(history.body)).not.toContain('Texto do técnico');
+    expect(
+      history.body.items.map((row: { operation: string }) => row.operation),
+    ).toEqual(
+      expect.arrayContaining([
+        'GUIDANCE_GENERATED',
+        'GUIDANCE_EDITED',
+        'GUIDANCE_RESTORED',
+      ]),
+    );
+  });
+  it('mensagem do grupo: canal próprio, com edição separada da mensagem ao técnico', async () => {
+    await grant(['project-preparation:read', 'project-preparation:edit']);
+    const model = (
+      await post(templates, {
+        name: 'Modelo grupo',
+        kind: 'kickoff',
+        questions: questions(),
+        guidance: {
+          subject: 'Técnico',
+          header: [],
+          topics: [{ lines: [{ text: 'Técnico {client}' }] }],
+          footer: [],
+          pending_title: 'P',
+          pendings: [],
+        },
+      })
+    ).body as { id: number; current_version: number; group_message: unknown };
+    expect(model.group_message).toBeNull();
+    const item = (
+      await post(base(), { template_id: model.id, title: 'Cliente Grupo' })
+    ).body as { id: number };
+    const url = `${base()}/${item.id}/group-message`;
+    await get(url, admin, 409);
+    // A versão nova do modelo mantém a mensagem ao técnico e acrescenta a do grupo.
+    const updated = await patch(`${templates}/${model.id}`, {
+      name: 'Modelo grupo',
+      questions: questions(),
+      group_message: {
+        subject: 'Grupo',
+        compact: true,
+        header: [{ lines: [{ text: '*DESCRIÇÃO DO GRUPO*' }] }],
+        topics: [
+          { title: 'Empresa', inline: true, lines: [{ text: '{client}' }] },
+          {
+            title: 'Itens',
+            inline: true,
+            empty: 'XX',
+            lines: [{ text: '{q:quantity}' }],
+          },
+        ],
+        footer: [
+          { lines: [{ text: '\n*PRIMEIRA MENSAGEM*' }] },
+          { lines: [{ text: '01- Foto individual' }] },
+        ],
+        pending_title: '—',
+        pendings: [],
+      },
+      expected_version: model.current_version,
+    });
+    expect(updated.body.guidance).toBeTruthy();
+    let view = await get(url);
+    expect(view.body.text).toBe(
+      [
+        '*DESCRIÇÃO DO GRUPO*',
+        '',
+        '01- Empresa: CLIENTE GRUPO',
+        '02- Itens: XX',
+        '',
+        '',
+        '*PRIMEIRA MENSAGEM*',
+        '01- Foto individual',
+      ].join('\n'),
+    );
+    expect(view.body.missing_settings).toEqual([]);
+    view = await request(app.getHttpServer())
+      .put(url)
+      .set(auth())
+      .send({ version: 0, source_revision: 1, text: 'Grupo editado' })
+      .expect(200);
+    expect(view.body).toMatchObject({ edited: true, version: 1 });
+    // A mensagem ao técnico não é afetada pela edição do grupo.
+    const tech = await get(`${base()}/${item.id}/guidance`);
+    expect(tech.body).toMatchObject({ edited: false, version: 0 });
+    expect(tech.body.text).toContain('Técnico CLIENTE GRUPO');
+    const history = await get(`${base()}/${item.id}/history`);
+    expect(
+      history.body.items.map((row: { operation: string }) => row.operation),
+    ).toEqual(
+      expect.arrayContaining([
+        'GROUP_MESSAGE_GENERATED',
+        'GROUP_MESSAGE_EDITED',
+      ]),
+    );
+  });
+  it('editar item na linha: nova versão do modelo, kick-offs em andamento recebem o texto e concluídos não', async () => {
+    await grant(['project-preparation:read']);
+    const model = (
+      await post(templates, {
+        name: 'Modelo renomear',
+        kind: 'kickoff',
+        questions: questions(),
+      })
+    ).body as { id: number; current_version: number };
+    const open = (
+      await post(base(), { template_id: model.id, title: 'Em andamento' })
+    ).body as { id: number };
+    const other = (
+      await post(`/api/v1/projects/${secondProject}/preparations`, {
+        template_id: model.id,
+        title: 'Outro projeto',
+      })
+    ).body as { id: number };
+    const closed = (
+      await post(base(), { template_id: model.id, title: 'Concluído' })
+    ).body as { id: number };
+    await patch(`${base()}/${closed.id}/answers`, {
+      revision: 1,
+      answers: [answer('flag', false)],
+    });
+    await post(`${base()}/${closed.id}/approve`, { revision: 2 }, admin, 200);
+    const url = `${base()}/${open.id}/questions/quantity/label`;
+    const before = await get(url);
+    expect(before.body).toMatchObject({
+      label: 'quantity',
+      original_label: 'quantity',
+      template_id: model.id,
+      template_version: model.current_version,
+    });
+    // Sem permissão de edição não lê nem altera.
+    await get(url, user, 403);
+    await request(app.getHttpServer())
+      .put(url)
+      .set(auth(user))
+      .send({ template_version: model.current_version, label: 'X' })
+      .expect(403);
+    const renamed = await request(app.getHttpServer())
+      .put(url)
+      .set(auth())
+      .send({
+        template_version: model.current_version,
+        label: '  Quantidade   de itens ',
+      })
+      .expect(200);
+    expect(renamed.body).toEqual({
+      template_version: model.current_version + 1,
+      migrated: 2,
+      changed: true,
+    });
+    // Versão lida desatualizada: conflito, nada muda.
+    await request(app.getHttpServer())
+      .put(url)
+      .set(auth())
+      .send({ template_version: model.current_version, label: 'Outro texto' })
+      .expect(409);
+    const label = (instance: {
+      body: { snapshot: { questions: { id: string; label: string }[] } };
+    }) =>
+      instance.body.snapshot.questions.find((x) => x.id === 'quantity')!.label;
+    const openNow = await get(`${base()}/${open.id}`);
+    expect(label(openNow)).toBe('Quantidade de itens');
+    expect(openNow.body.snapshot.version).toBe(model.current_version + 1);
+    const otherNow = await get(
+      `/api/v1/projects/${secondProject}/preparations/${other.id}`,
+    );
+    expect(label(otherNow)).toBe('Quantidade de itens');
+    const closedNow = await get(`${base()}/${closed.id}`);
+    expect(label(closedNow)).toBe('quantity');
+    expect(closedNow.body.snapshot.version).toBe(model.current_version);
+    const current = await get(`${templates}/${model.id}`);
+    expect(current.body.current_version).toBe(model.current_version + 1);
+    // O texto original continua disponível para restaurar.
+    expect((await get(url)).body).toMatchObject({
+      label: 'Quantidade de itens',
+      original_label: 'quantity',
+    });
+    // Mesmo texto: nada publicado.
+    const same = await request(app.getHttpServer())
+      .put(url)
+      .set(auth())
+      .send({
+        template_version: model.current_version + 1,
+        label: 'Quantidade de itens',
+      })
+      .expect(200);
+    expect(same.body).toMatchObject({ changed: false, migrated: 0 });
+    // Kick-off concluído não edita itens.
+    await request(app.getHttpServer())
+      .put(`${base()}/${closed.id}/questions/quantity/label`)
+      .set(auth())
+      .send({ template_version: model.current_version + 1, label: 'Y' })
+      .expect(409);
+    const history = await get(`${base()}/${open.id}/history`);
+    const row = history.body.items.find(
+      (item: { operation: string }) => item.operation === 'QUESTION_RENAMED',
+    );
+    expect(row.changes).toMatchObject({
+      question_id: 'quantity',
+      before: 'quantity',
+      after: 'Quantidade de itens',
+    });
+  });
 });

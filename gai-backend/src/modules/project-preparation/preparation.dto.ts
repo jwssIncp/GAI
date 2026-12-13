@@ -97,6 +97,16 @@ export class TemplateContentDto {
   @IsOptional()
   @IsObject()
   email?: Record<string, unknown> | null;
+  /** Mensagem ao técnico (WhatsApp), no mesmo formato e com as mesmas regras do e-mail. */
+  @ApiPropertyOptional({ type: Object, nullable: true })
+  @IsOptional()
+  @IsObject()
+  guidance?: Record<string, unknown> | null;
+  /** Mensagem do grupo de WhatsApp, no mesmo formato. */
+  @ApiPropertyOptional({ type: Object, nullable: true })
+  @IsOptional()
+  @IsObject()
+  group_message?: Record<string, unknown> | null;
 }
 export class CreateTemplateDto extends TemplateContentDto {
   @ApiProperty({ enum: PREPARATION_KINDS })
@@ -237,9 +247,83 @@ export class SaveEmailDto {
 export class RestoreEmailDto {
   @ApiProperty() @IsInt() @Min(1) email_version!: number;
 }
+/** Edição de uma mensagem de WhatsApp do kick-off (técnico ou grupo). */
+export class SaveMessageDto {
+  @ApiProperty({
+    description: 'Versão da mensagem editada lida (0 quando não há edição)',
+  })
+  @IsInt()
+  @Min(0)
+  version!: number;
+  @ApiProperty({
+    description: 'Revisão das respostas em que o texto gerado se baseou',
+  })
+  @IsInt()
+  @Min(1)
+  source_revision!: number;
+  @ApiProperty({ maxLength: 15000 })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(15000)
+  text!: string;
+}
+export class RestoreMessageDto {
+  @ApiProperty() @IsInt() @Min(1) version!: number;
+}
+/** Lista geral de kick-offs da organização (entrada da aba Kick-off). */
+export class ListOrganizationPreparationsQueryDto {
+  @ApiPropertyOptional({ enum: PREPARATION_KINDS, default: 'kickoff' })
+  @IsOptional()
+  @IsIn(PREPARATION_KINDS)
+  kind: PreparationKind = 'kickoff';
+  @ApiPropertyOptional({
+    description: 'Cliente ou projeto (sem diferenciar acentos e maiúsculas)',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  search?: string;
+  @ApiPropertyOptional({ enum: ['open', 'approved'] })
+  @IsOptional()
+  @IsIn(['open', 'approved'])
+  status?: 'open' | 'approved';
+  @ApiPropertyOptional({ description: 'Só para administradores da plataforma' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  organization_id?: number;
+  @ApiPropertyOptional({ default: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page = 1;
+  @ApiPropertyOptional({ default: 20 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  page_size = 20;
+}
 export class CommunicationQueryDto {
   @ApiPropertyOptional({ enum: ['email', 'guidance'], default: 'email' })
   @IsOptional()
   @IsIn(['email', 'guidance'])
   channel: 'email' | 'guidance' = 'email';
+}
+/** Nome de um item editado na tela do kick-off: publica nova versão do modelo. */
+export class RenameQuestionDto {
+  @ApiProperty({
+    description: 'Versão atual do modelo lida antes da edição (concorrência)',
+  })
+  @IsInt()
+  @Min(1)
+  template_version!: number;
+  @ApiProperty({ maxLength: 500 })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(500)
+  label!: string;
 }

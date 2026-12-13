@@ -11,6 +11,8 @@ import {
   usePreparationTemplates,
 } from './preparationQueries';
 import { referenceTemplate } from './referenceTemplates';
+import { kickoffGuidance } from './referenceGuidance';
+import { kickoffGroupMessage } from './referenceGroupMessage';
 import {
   kindLabels,
   ORGANIZATION_OPTION,
@@ -199,6 +201,26 @@ export function TemplateManager({
                   }}
                 >
                   Editar nova versão
+                </Button>
+              ) : null}
+              {/* Modelos criados antes das mensagens de WhatsApp: publica uma versão com as de referência que faltam. */}
+              {canEdit && kind === 'kickoff' && !item.archived_at && (!item.guidance || !item.group_message) && item.questions ? (
+                <Button
+                  variant="secondary"
+                  disabled={mutation.isPending}
+                  onClick={() =>
+                    mutation.mutate(() =>
+                      preparationApi.updateTemplate(organizationId, item.id, {
+                        name: item.name,
+                        questions: item.questions!,
+                        ...(item.guidance ? {} : { guidance: kickoffGuidance() }),
+                        ...(item.group_message ? {} : { group_message: kickoffGroupMessage() }),
+                        expected_version: item.current_version,
+                      }),
+                    )
+                  }
+                >
+                  Adicionar mensagens de WhatsApp de referência
                 </Button>
               ) : null}
               {canEdit ? (

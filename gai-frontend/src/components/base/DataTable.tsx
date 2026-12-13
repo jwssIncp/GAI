@@ -48,7 +48,7 @@ function uniqueKeys<T>(items: T[], getKey: (item: T) => string | number): string
  * em maiúsculas sobre #F5F8FA, linhas com borda fina). `bare`: sem o card externo, para
  * uso dentro de um `DataPanel` (faixa azul).
  */
-export function DataTable<T>({ columns, items, getKey, caption = 'Registros', bare = false }: { columns: Column<T>[]; items: T[]; getKey: (item: T) => string | number; caption?: string; bare?: boolean }) {
+export function DataTable<T>({ columns, items, getKey, caption = 'Registros', bare = false, rowClassName }: { columns: Column<T>[]; items: T[]; getKey: (item: T) => string | number; caption?: string; bare?: boolean; /** Classe extra da linha (ex.: verde quando concluída). */ rowClassName?: (item: T) => string | undefined }) {
   if (!items.length) return <EmptyState />;
   const keys = uniqueKeys(items, getKey);
   return (
@@ -62,7 +62,7 @@ export function DataTable<T>({ columns, items, getKey, caption = 'Registros', ba
           </thead>
           <tbody className="[&>tr:last-child>td]:border-b-0">
             {items.map((item, row) => (
-              <tr key={keys[row]} className="group transition-colors duration-150 hover:bg-primary/[0.07] focus-within:bg-primary/[0.07]">
+              <tr key={keys[row]} className={cn('group transition-colors duration-150 hover:bg-primary/[0.07] focus-within:bg-primary/[0.07]', rowClassName?.(item))}>
                 {columns.map((column, index) => <td key={`${column.header}-${index}`} className={cn('border-b border-border/55 px-5 py-4 align-middle text-foreground/90 first:pl-6 last:pr-6', columnClass(column), column.className, column.sticky === 'right' && stickyCell)}>{column.cell(item)}</td>)}
               </tr>
             ))}

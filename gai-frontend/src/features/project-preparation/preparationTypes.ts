@@ -62,6 +62,9 @@ export interface PreparationTemplate {
   current_version: number;
   archived_at: string | null;
   questions?: PreparationQuestion[];
+  /** Mensagem ao técnico da versão atual (só kick-off). */
+  guidance?: unknown;
+  group_message?: unknown;
   versions?: Array<{
     version: number;
     name: string;
@@ -100,12 +103,18 @@ export interface EmailTemplate {
   footer: EmailBlock[];
   pending_title: string;
   pendings: EmailLine[];
+  /** Tópicos sem linha em branco entre eles (mensagem de WhatsApp). */
+  compact?: boolean;
 }
 export interface TemplatePayload {
   name: string;
   kind: PreparationKind;
   questions: PreparationQuestion[];
   email?: EmailTemplate | null;
+  /** Mensagem ao técnico (WhatsApp). */
+  guidance?: EmailTemplate | null;
+  /** Mensagem do grupo de WhatsApp do projeto. */
+  group_message?: EmailTemplate | null;
 }
 /** E-mail ao cliente gerado no servidor (texto simples) e a versão editada, se houver. */
 export interface ClientEmail {
@@ -122,6 +131,21 @@ export interface ClientEmail {
   email_version: number;
   updated_by_name: string | null;
   updated_at: string | null;
+}
+/** Mensagens de WhatsApp do kick-off: ao técnico e do grupo do projeto. */
+export type MessageChannel = 'guidance' | 'group-message';
+/** Mensagem de WhatsApp: gerada pelo modelo e, se houver, a versão editada. */
+export interface TechnicianMessage {
+  original: string;
+  text: string;
+  edited: boolean;
+  stale: boolean;
+  revision: number;
+  version: number;
+  updated_by_name: string | null;
+  updated_at: string | null;
+  /** Parâmetros financeiros que faltam (as linhas deles saem da mensagem). */
+  missing_settings: string[];
 }
 export type AnswerState = 'pending' | 'completed' | 'not_applicable';
 export interface AnswerPayload {
@@ -190,6 +214,38 @@ export interface Preparation {
   };
   answers: PreparationAnswer[];
 }
+/** Item da lista geral (entrada da aba Kick-off): kick-offs de todos os projetos. */
+export interface PreparationOverviewItem {
+  id: number;
+  project_id: number;
+  project_name: string;
+  project_status: ProjectStatus;
+  /** O projeto ainda aceita operação (concluir, reabrir, responder). */
+  project_operational: boolean;
+  kind: PreparationKind;
+  title: string;
+  status: Preparation['status'];
+  revision: number;
+  scheduled_date: string | null;
+  created_at: string;
+  approved_at: string | null;
+  progress: { realized: number; total: number; realized_percent: number };
+}
+export interface PreparationOverviewParams {
+  kind?: PreparationKind;
+  search?: string;
+  status?: 'open' | 'approved';
+  organization_id?: number;
+  page?: number;
+  page_size?: number;
+}
+export interface PreparationOverviewPage {
+  items: PreparationOverviewItem[];
+  page: number;
+  page_size: number;
+  total: number;
+  total_pages: number;
+}
 export interface PreparationContext {
   project: {
     id: number;
@@ -255,3 +311,18 @@ export const questionTypeLabels: Record<QuestionType, string> = {
   sequence_list: 'Sequências por modelo',
   none: 'Sem resposta (só Realizado)',
 };
+
+/** Nome de um item no modelo atual da organização (edição na linha do kick-off). */
+export interface QuestionLabel {
+  question_id: string;
+  label: string;
+  original_label: string;
+  template_id: number;
+  template_version: number;
+}
+export interface QuestionRenameResult {
+  template_version: number;
+  /** Kick-offs em andamento que receberam o novo texto. */
+  migrated: number;
+  changed: boolean;
+}

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -355,39 +355,113 @@ describe('Project preparation UI', () => {
       ),
     );
   });
-  it('generates preview only after explicit action and copies the visible content without sending', async () => {
+  it('mensagem ao técnico: gera no servidor, avisa parâmetros faltantes, copia e abre o WhatsApp sem destinatário', async () => {
     const ui = userEvent.setup();
     const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
-    vi.spyOn(preparationApi, 'communication').mockResolvedValue({
-      channel: 'guidance',
-      recipient: null,
-      subject: 'Ata Alfa',
-      body: 'Conteúdo autorizado da reunião',
-      delivery_status: 'preview_only',
+    const guidance = vi.spyOn(preparationApi, 'message').mockResolvedValue({
+      original: '01- Empresa: CLIENTE ALFA',
+      text: '01- Empresa: CLIENTE ALFA',
+      edited: false,
+      stale: false,
+      revision: 1,
+      version: 0,
+      updated_by_name: null,
+      updated_at: null,
+      missing_settings: ['weekend_daily_rate'],
     });
     renderPage();
-    await ui.click(
-      await screen.findByRole('button', { name: 'Orientação técnica' }),
+    await ui.click(await screen.findByRole('button', { name: 'Mensagem ao técnico' }));
+    expect(await screen.findByDisplayValue('01- Empresa: CLIENTE ALFA')).toBeInTheDocument();
+    expect(guidance).toHaveBeenCalledWith(10, 20, 'guidance');
+    expect(screen.getByRole('alert')).toHaveTextContent('diária de sábado, domingo ou feriado');
+    expect(screen.getByRole('link', { name: 'WhatsApp' })).toHaveAttribute(
+      'href',
+      `https://wa.me/?text=${encodeURIComponent('01- Empresa: CLIENTE ALFA')}`,
     );
-    expect(preparationApi.communication).not.toHaveBeenCalled();
-    expect(
-      screen.queryByRole('button', { name: 'Copiar texto revisado' }),
-    ).not.toBeInTheDocument();
-    await ui.click(
-      screen.getByRole('button', { name: 'Gerar orientação técnica' }),
+    await ui.click(screen.getByRole('button', { name: 'Copiar' }));
+    expect(copy).toHaveBeenCalledWith('01- Empresa: CLIENTE ALFA');
+  });
+  it('edita o texto do item na linha: publica no modelo e avisa quantos kick-offs em andamento mudaram', async () => {
+    const ui = userEvent.setup();
+    vi.spyOn(preparationApi, 'questionLabel').mockResolvedValue({
+      question_id: 'flag',
+      label: 'Já houve inventário?',
+      original_label: 'Já houve inventário anterior?',
+      template_id: 1,
+      template_version: 3,
+    });
+    const rename = vi.spyOn(preparationApi, 'renameQuestion').mockResolvedValue({
+      template_version: 4,
+      migrated: 2,
+      changed: true,
+    });
+    renderPage();
+    await ui.click(await screen.findByRole('button', { name: 'Já houve inventário?' }));
+    const field = await screen.findByRole('textbox', { name: 'Texto do item' });
+    expect(screen.getByText('Texto original: Já houve inventário anterior?')).toBeInTheDocument();
+    await ui.clear(field);
+    await ui.type(field, 'Houve inventário antes?{Enter}');
+    expect(rename).toHaveBeenCalledWith(10, 20, 'flag', {
+      template_version: 3,
+      label: 'Houve inventário antes?',
+    });
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Item atualizado no modelo (versão 4). 2 kick-offs em andamento passaram a usar o novo texto; os concluídos continuam como foram fechados.',
     );
-    expect(
-      await screen.findByDisplayValue('Conteúdo autorizado da reunião'),
-    ).toBeInTheDocument();
-    await ui.click(
-      screen.getByRole('button', { name: 'Copiar texto revisado' }),
-    );
-    expect(copy).toHaveBeenCalledWith(
-      'Ata Alfa\n\nConteúdo autorizado da reunião',
-    );
-    expect(
-      await screen.findByText('Texto copiado. Nenhuma mensagem foi enviada.'),
-    ).toBeInTheDocument();
+  });
+  it('sem permissão de edição o texto do item não abre edição', async () => {
+    renderPage(['read']);
+    await screen.findByText('Reunião inicial', { selector: 'h2' });
+    expect(screen.getByText('Já houve inventário?').tagName).toBe('SPAN');
+    expect(screen.queryByRole('button', { name: 'Já houve inventário?' })).not.toBeInTheDocument();
+  });
+  it('arrasta colunas e lembra a ordem neste navegador', async () => {
+    window.localStorage.clear();
+    const { unmount } = renderPage();
+    await screen.findByText('Reunião inicial', { selector: 'h2' });
+    const headers = () =>
+      within(screen.getByRole('table', { name: 'Escopo' }))
+        .getAllByRole('columnheader')
+        .map((th) => th.textContent);
+    expect(headers()).toEqual(['Nº', 'Realizado', 'Item', 'Grupo', 'Resposta', 'Observações', 'Ações']);
+    const th = (name: string) =>
+      within(screen.getByRole('table', { name: 'Escopo' })).getByRole('columnheader', { name });
+    const dataTransfer = { setData: vi.fn(), effectAllowed: '' };
+    fireEvent.dragStart(th('Observações'), { dataTransfer });
+    fireEvent.dragOver(th('Item'), { dataTransfer });
+    fireEvent.drop(th('Item'), { dataTransfer });
+    expect(headers()).toEqual(['Nº', 'Realizado', 'Observações', 'Item', 'Grupo', 'Resposta', 'Ações']);
+    unmount();
+    renderPage();
+    await screen.findByText('Reunião inicial', { selector: 'h2' });
+    expect(headers()).toEqual(['Nº', 'Realizado', 'Observações', 'Item', 'Grupo', 'Resposta', 'Ações']);
+    window.localStorage.clear();
+  });
+  it('recarrega a cada 15 s com a tela parada e avisa quando outro usuário alterou', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      renderPage();
+      await screen.findByText('Reunião inicial', { selector: 'h2' });
+      const get = vi.mocked(preparationApi.get);
+      const calls = get.mock.calls.length;
+      // Sem mudança: recarrega e não avisa.
+      await act(() => vi.advanceTimersByTimeAsync(15_000));
+      await waitFor(() => expect(get.mock.calls.length).toBeGreaterThan(calls));
+      expect(screen.queryByText('Dados atualizados por outro usuário.')).not.toBeInTheDocument();
+      // Campo em edição: não recarrega.
+      const notes = screen.getByRole('textbox', { name: /Já houve inventário\?/ });
+      notes.focus();
+      const during = get.mock.calls.length;
+      await act(() => vi.advanceTimersByTimeAsync(15_000));
+      expect(get.mock.calls.length).toBe(during);
+      notes.blur();
+      // Outro usuário salvou: nova revisão e aviso.
+      get.mockResolvedValue({ ...structuredClone(seed), revision: 2 });
+      await act(() => vi.advanceTimersByTimeAsync(15_000));
+      expect(await screen.findByText('Dados atualizados por outro usuário.')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it('manages organization templates and creates an explicit reusable reference model', async () => {
     const ui = userEvent.setup();

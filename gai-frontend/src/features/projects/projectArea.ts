@@ -37,7 +37,7 @@ export function projectAreaTab(id: string): ProjectAreaTab {
 /** Sub-aba ativa para a rota atual: as rotas da área e qualquer tela dentro de um projeto. */
 export function activeProjectAreaTab(pathname: string, hash = ""): ProjectAreaTab | null {
   const path = pathname.replace(/\/+$/, "");
-  const direct = projectAreaTabs.find((tab) => tab.id !== "overview" && path === tab.to);
+  const direct = projectAreaTabs.find((tab) => tab.id !== "overview" && (path === tab.to || path.startsWith(`${tab.to}/`)));
   if (direct) return direct;
   if (path === "/app/projects" || path === "/app/projects/new") return projectAreaTab("overview");
   const project = path.match(/^\/app\/projects\/([1-9]\d*)(?:\/|$)/)?.[1];
