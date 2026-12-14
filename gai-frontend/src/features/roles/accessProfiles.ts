@@ -6,7 +6,7 @@ const resources: Record<string, string> = {
   companies: 'Empresas', 'company-units': 'Unidades das empresas', 'project-units': 'Unidades dos projetos',
   projects: 'Projetos', 'project-preparation': 'Preparação dos projetos',
   'field-agents': 'Inventariantes', 'project-field-agents': 'Equipe dos projetos', 'field-coordination': 'Coordenação de campo',
-  'inventory-items': 'Itens inventariados', 'inventory-item-images': 'Imagens dos itens', 'inventory-sessions': 'Sessões de inventário',
+  'inventory-items': 'Itens inventariados', 'inventory-schedule': 'Cronograma do inventário', 'inventory-item-images': 'Imagens dos itens', 'inventory-sessions': 'Sessões de inventário',
   'inventory-rounds': 'Rodadas de inventário', 'inventory-observations': 'Observações de campo',
   'inventory-accounting-items': 'Base contábil', 'inventory-pending-issues': 'Pendências patrimoniais',
   'catalog-assets': 'Catálogo de ativos', assets: 'Ativos (reservado para módulo futuro)',
@@ -63,7 +63,7 @@ export function permissionArea(resource: string) {
   if (resource.startsWith('import-') || resource === 'export-jobs') return 'Importações e exportações';
   if (['documents', 'technical-reports'].includes(resource)) return 'Documentos e laudos';
   if (['payments', 'expenses', 'expense-accountabilities', 'expense-installments', 'expense-advances', 'reimbursement-batches', 'project-finance', 'asset-tag-orders', 'commissions', 'commission-partners', 'receivables', 'cash-flow', 'finance', 'dre', 'finance-settings'].includes(resource)) return 'Financeiro';
-  if (['field-agents', 'field-agent-documents', 'project-field-agents', 'field-coordination', 'inventory-items', 'inventory-item-images', 'inventory-sessions', 'inventory-rounds', 'inventory-observations'].includes(resource)) return 'Inventário e campo';
+  if (['field-agents', 'field-agent-documents', 'project-field-agents', 'field-coordination', 'inventory-items', 'inventory-schedule', 'inventory-item-images', 'inventory-sessions', 'inventory-rounds', 'inventory-observations'].includes(resource)) return 'Inventário e campo';
   return 'Patrimônio e avaliações';
 }
 export const roleName = (key: string | null | undefined, name: string) => key === 'ORG_ADMIN' ? 'Administrador da organização' : key === 'ORG_USER' ? 'Usuário da organização' : key === 'PLATFORM_ADMIN' ? 'Administrador da plataforma' : name;

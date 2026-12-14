@@ -59,7 +59,7 @@ export function DrawerForm({ open, onOpenChange, title, children }: { open: bool
 export function ConfirmDialog({ open, onOpenChange, title, description, onConfirm, busy = false, error, variant = 'danger', confirmLabel = 'Confirmar', cancelLabel = 'Voltar' }: { open: boolean; onOpenChange: (open: boolean) => void; title: string; description: string; onConfirm: () => void; busy?: boolean; /** Falha da ação: aparece no diálogo, que continua aberto. */ error?: string | null; variant?: 'danger' | 'primary'; confirmLabel?: string; cancelLabel?: string }) {
   return (
     <ModalForm open={open} onOpenChange={onOpenChange} title={title}>
-      <p className="text-sm text-muted-foreground">{description}</p>
+      <p className="whitespace-pre-line text-sm text-muted-foreground">{description}</p>
       {error ? (
         <p role="alert" className="mt-4 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-foreground">
           {error}

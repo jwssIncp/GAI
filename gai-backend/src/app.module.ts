@@ -28,6 +28,8 @@ import { ContractsModule } from './modules/contracts/contracts.module';
 import { ASSISTED_ENTITIES } from './modules/assisted-reconciliation/assisted.entity';
 import { AssistedReconciliationModule } from './modules/assisted-reconciliation/assisted.module';
 import { FIELD_ENTITIES } from './modules/field-coordination/field.entity';
+import { INVENTORY_SCHEDULE_ENTITIES } from './modules/inventory-schedule/schedule.entity';
+import { InventoryScheduleModule } from './modules/inventory-schedule/schedule.module';
 import { FieldCoordinationModule } from './modules/field-coordination/field.module';
 import { Module } from '@nestjs/common';
 import { MYSQL_UTC_OPTIONS } from './common/persistence/mysql-utc-options';
@@ -206,6 +208,7 @@ import { UsersModule } from './modules/users/users.module';
           ...EXPENSE_ACCOUNTABILITY_ENTITIES,
           ...PREPARATION_ENTITIES,
           ...FIELD_ENTITIES,
+          ...INVENTORY_SCHEDULE_ENTITIES,
           ...ASSISTED_ENTITIES,
           ...CONTRACT_ENTITIES,
           ...BUDGET_ENTITIES,
@@ -257,6 +260,7 @@ import { UsersModule } from './modules/users/users.module';
     ExpenseAccountabilitiesModule,
     ProjectPreparationModule,
     FieldCoordinationModule,
+    InventoryScheduleModule,
     ContractsModule,
     BudgetsModule,
     ReceivablesModule,

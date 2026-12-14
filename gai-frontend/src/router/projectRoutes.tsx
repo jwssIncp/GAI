@@ -23,6 +23,7 @@ import { InventorySessionDetailPage } from "@/features/inventory-operations/Inve
 import { ProjectAccountingItemsPage } from "@/features/accounting-items/ProjectAccountingItemsPage";
 import { ProjectPendingIssuesPage } from "@/features/pending-issues/ProjectPendingIssuesPage";
 import { ProjectPlateReportPage } from "@/features/inventory-items/ProjectPlateReportPage";
+import { InventorySchedulePage } from "@/features/inventory-schedule/InventorySchedulePage";
 import { ProjectFinancePage } from "@/features/finance/ProjectFinancePage";
 import { ProjectRemunerationPage } from "@/features/remuneration/ProjectRemunerationPage";
 import { ProjectAccountabilitiesPage } from "@/features/accountabilities/ProjectAccountabilitiesPage";
@@ -105,6 +106,12 @@ export const projectRoute: RouteObject = {
       children: [
         { path: "inventory-items", element: <ProjectInventoryItemsPage /> },
         { path: "plate-report", element: <ProjectPlateReportPage /> },
+      ],
+    },
+    {
+      element: <ProtectedRoute permissions={["inventory-schedule:read"]} />,
+      children: [
+        { path: "inventory-schedule", element: <InventorySchedulePage /> },
       ],
     },
     {

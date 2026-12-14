@@ -58,6 +58,7 @@ export function projectTabGroups(projectId: string): ProjectTabGroup[] {
       tabs: [
         { id: "inventory-items", label: "Itens inventariados", path: "inventory-items", permissions: ["inventory-items:read"], hint: "Itens do inventário físico e imagens (no detalhe do item)." },
         { id: "plate-report", label: "Pendências de placa", path: "plate-report", permissions: ["inventory-items:read"], hint: "Furos na numeração, placas repetidas e última placa por técnico." },
+        { id: "inventory-schedule", label: "Cronograma", path: "inventory-schedule", permissions: ["inventory-schedule:read"], hint: "Endereços a inventariar, com datas, quantidades e técnico; as unidades do kick-off entram sozinhas." },
         { id: "imports", label: "Importações", path: "import-sessions", permissions: ["import-sessions:read"] },
       ],
     },
@@ -129,6 +130,8 @@ export function activeProjectTabId(projectId: string, pathname: string, hash: st
     "export-jobs": "exports",
     "field-coordination": "field-coordination",
     "inventory-items": "inventory-items",
+    "plate-report": "plate-report",
+    "inventory-schedule": "inventory-schedule",
     "pending-issues": "pending-issues",
     "accounting-items": "accounting-items",
     contracts: "contracts",
