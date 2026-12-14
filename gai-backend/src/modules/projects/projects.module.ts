@@ -46,6 +46,7 @@ import { ProjectsController } from './presentation/projects.controller';
   ],
   exports: [
     PROJECT_REPOSITORY,
+    CreateProjectUseCase,
     ProjectScopeService,
     ProjectActivationHooks,
     TypeOrmModule,

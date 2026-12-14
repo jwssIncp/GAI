@@ -11,7 +11,7 @@ for (const [device, width, height] of [
   ["mobile", 390, 844],
 ] as const) {
   for (const theme of ["light", "dark"] as const) {
-    test(`${device} ${theme}: create, review, edit and inspect a real scoped project`, async ({
+    test(`${device} ${theme}: create, edit and inspect a real scoped project`, async ({
       page,
     }) => {
       const errors: string[] = [];
@@ -45,17 +45,27 @@ for (const [device, width, height] of [
       await page
         .getByLabel("Nome do projeto", { exact: true })
         .fill(`Inventário ${device} ${theme}`);
-      await page.getByLabel("Nome do projeto", { exact: true }).press("Tab");
-      await expect(
-        page.getByLabel("Código do projeto", { exact: true }),
-      ).toBeFocused();
-      await page.getByLabel("Código do projeto", { exact: true }).fill(code);
       await page
         .getByLabel("Tipo de projeto", { exact: true })
         .selectOption("inventory_valuation");
       await page
+        .getByLabel("Início previsto", { exact: true })
+        .fill("2026-11-03");
+      await page
+        .getByLabel("Término previsto", { exact: true })
+        .fill("2026-11-30");
+      await page
+        .getByLabel("Responsável pelo projeto", { exact: true })
+        .selectOption({ label: "org.admin" });
+      // Código, descrição e planejamento ficam recolhidos em "Mais detalhes".
+      await page.getByRole("button", { name: /Mais detalhes/ }).click();
+      await page.getByLabel("Código do projeto", { exact: true }).fill(code);
+      await page
         .getByLabel("Descrição", { exact: true })
         .fill("Cadastro de validação com API e banco descartáveis.");
+      await page
+        .getByLabel("Observações de planejamento", { exact: true })
+        .fill("Planejar visita às unidades e alocar equipe.");
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,
@@ -63,41 +73,6 @@ for (const [device, width, height] of [
       ).toBe(true);
       await capture(page, {
         path: path.join(screenshots, `${device}-${theme}-general.png`),
-        fullPage: true,
-      });
-      await page.getByRole("button", { name: "Avançar", exact: true }).click();
-      await page
-        .getByLabel("Data prevista de início", { exact: true })
-        .fill("2026-11-03");
-      await page
-        .getByLabel("Data prevista de término", { exact: true })
-        .fill("2026-11-30");
-      await page
-        .getByLabel("Responsável pelo projeto", { exact: true })
-        .selectOption({ label: "org.admin" });
-      await page
-        .getByLabel("Observações de planejamento", { exact: true })
-        .fill("Planejar visita às unidades e alocar equipe.");
-      await page.getByRole("button", { name: "Avançar", exact: true }).click();
-      await expect(
-        page.getByText("Unidades opcionais no cadastro", { exact: true }),
-      ).toBeVisible();
-      await page.getByRole("button", { name: "Avançar", exact: true }).click();
-      await expect(
-        page.getByRole("heading", { name: "Revisão e confirmação" }),
-      ).toBeVisible();
-      await expect(
-        page.getByText("Empresa Teste", { exact: true }),
-      ).toBeVisible();
-      await expect(page.getByText("03/11/2026", { exact: true })).toBeVisible();
-      await expect(page.getByText("30/11/2026", { exact: true })).toBeVisible();
-      expect(
-        await page.evaluate(
-          () => document.documentElement.scrollWidth <= innerWidth,
-        ),
-      ).toBe(true);
-      await capture(page, {
-        path: path.join(screenshots, `${device}-${theme}-review.png`),
         fullPage: true,
       });
       const responsePromise = page.waitForResponse(
@@ -122,12 +97,10 @@ for (const [device, width, height] of [
       expect(
         response.request().postDataJSON() as Record<string, unknown>,
       ).not.toHaveProperty("organization_id");
-      await expect(
-        page.getByRole("heading", { name: "Projeto criado", exact: true }),
-      ).toBeVisible();
-      await page
-        .getByRole("link", { name: "Abrir projeto e completar estrutura" })
-        .click();
+      // Depois de criar, abre o resumo do projeto.
+      await expect(page).toHaveURL(
+        new RegExp(`/app/projects/${result.id}/summary`),
+      );
       await expect(
         page.getByRole("heading", {
           name: "Informações do projeto",
@@ -142,13 +115,11 @@ for (const [device, width, height] of [
       await page
         .getByRole("link", { name: "Editar projeto", exact: true })
         .click();
-      await page.getByRole("button", { name: "Avançar", exact: true }).click();
-      await page
+      const editor = page.getByRole("dialog", { name: "Editar projeto" });
+      await editor
         .getByLabel("Observações de planejamento", { exact: true })
         .fill("Planejamento revisado após confirmação.");
-      await page.getByRole("button", { name: "Avançar", exact: true }).click();
-      await page.getByRole("button", { name: "Avançar", exact: true }).click();
-      await page
+      await editor
         .getByRole("button", { name: "Salvar alterações", exact: true })
         .click();
       await expect(page).toHaveURL(

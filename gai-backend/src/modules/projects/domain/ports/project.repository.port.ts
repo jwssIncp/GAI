@@ -71,7 +71,15 @@ export interface ProjectRepository {
     total: number;
     counts?: Partial<Record<ProjectStatus, number>>;
   }>;
-  saveWithAudit(project: Project, audit: ProjectAuditEntry): Promise<Project>;
+  /**
+   * Grava o projeto e o registro de auditoria. `transaction` é a transação já
+   * aberta por quem chama (gerenciador da infraestrutura); sem ela, abre uma própria.
+   */
+  saveWithAudit(
+    project: Project,
+    audit: ProjectAuditEntry,
+    transaction?: unknown,
+  ): Promise<Project>;
   updateFieldsWithAudit(params: {
     id: number;
     expectedStatus: ProjectStatus;

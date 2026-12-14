@@ -18,6 +18,8 @@ import { CompanyEntity } from '../../../src/modules/companies/infrastructure/per
 import { CompanyUnitEntity } from '../../../src/modules/companies/infrastructure/persistence/company-unit.entity';
 import {
   PreparationAnswerEntity,
+  PreparationTemplateEntity,
+  PreparationTemplateVersionEntity,
   ProjectPreparationEntity,
 } from '../../../src/modules/project-preparation/preparation.entity';
 
@@ -157,11 +159,31 @@ describe('Cronograma do inventário: sugestão do kick-off, edição por linha e
           )
         ).id,
       );
+    // Modelo e versão reais: no MySQL a chave estrangeira exige a versão na organização.
+    const template = await ds.getRepository(PreparationTemplateEntity).save(
+      ds.getRepository(PreparationTemplateEntity).create({
+        organizationId: 1,
+        name: 'Kick-off',
+        kind: 'kickoff',
+      }),
+    );
+    const templateVersion = await ds
+      .getRepository(PreparationTemplateVersionEntity)
+      .save(
+        ds.getRepository(PreparationTemplateVersionEntity).create({
+          organizationId: 1,
+          templateId: template.id,
+          version: 1,
+          name: 'Kick-off',
+          questions: [],
+          createdById: adminId,
+        }),
+      );
     const prep = await ds.getRepository(ProjectPreparationEntity).save(
       ds.getRepository(ProjectPreparationEntity).create({
         organizationId: 1,
         projectId: project,
-        templateVersionId: 1,
+        templateVersionId: templateVersion.id,
         kind: 'kickoff',
         title: 'Kick-off',
         status: 'in_progress',

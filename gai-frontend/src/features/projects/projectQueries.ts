@@ -97,6 +97,21 @@ export function useCreateProject() {
   });
 }
 
+/** Projeto e contrato criados juntos, numa única gravação. */
+export function useCreateProjectWithContract() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: {
+      project: CreateProjectRequest;
+      contract: Record<string, unknown>;
+    }) => projectsApi.createWithContract(payload),
+    onSuccess: async () => {
+      await invalidateProject(queryClient);
+      await queryClient.invalidateQueries({ queryKey: ["contracts"] });
+    },
+  });
+}
+
 export function useUpdateProject(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({

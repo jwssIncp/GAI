@@ -140,28 +140,31 @@ export class TypeOrmProjectRepository implements ProjectRepository {
   async saveWithAudit(
     project: Project,
     audit: ProjectAuditEntry,
+    transaction?: unknown,
   ): Promise<Project> {
-    return this.projectRepo.manager
-      .transaction(async (manager) => {
-        const projectRepository = manager.getRepository(ProjectEntity);
-        const auditRepository = manager.getRepository(ProjectAuditLogEntity);
+    const outer = transaction as EntityManager | undefined;
+    const run = async (manager: EntityManager) => {
+      const projectRepository = manager.getRepository(ProjectEntity);
+      const auditRepository = manager.getRepository(ProjectAuditLogEntity);
 
-        await this.validateCreationContext(manager, project);
-        const saved = await projectRepository.save(this.toEntity(project));
-        await auditRepository.save({
-          projectId: audit.projectId || saved.id,
-          organizationId: audit.organizationId,
-          operation: audit.operation,
-          performedBy: audit.performedBy,
-          changes: {
-            ...audit.changes,
-            project_id: { before: null, after: saved.id },
-          },
-        });
+      await this.validateCreationContext(manager, project);
+      const saved = await projectRepository.save(this.toEntity(project));
+      await auditRepository.save({
+        projectId: audit.projectId || saved.id,
+        organizationId: audit.organizationId,
+        operation: audit.operation,
+        performedBy: audit.performedBy,
+        changes: {
+          ...audit.changes,
+          project_id: { before: null, after: saved.id },
+        },
+      });
 
-        return this.toDomain(saved);
-      })
-      .catch((error: unknown) => this.persistenceError(error));
+      return this.toDomain(saved);
+    };
+    return (
+      outer ? run(outer) : this.projectRepo.manager.transaction(run)
+    ).catch((error: unknown) => this.persistenceError(error));
   }
 
   async updateFieldsWithAudit(params: {
