@@ -1,7 +1,7 @@
 import { formatValuationDate } from "./valuationFormatting";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { ExportJobStatus } from "@/features/export-jobs/ExportJobStatus";
 import { Button } from "@/components/ui/button";
 import { SectionTitle } from "@/components/base/SectionTitle";
 import { ModalForm } from "@/components/ui/dialog";
@@ -592,16 +592,10 @@ export function ValuationBatchPanel({
                     >
                       Exportar resultados do projeto em XLSX
                     </Button>
-                    <Link
-                      className="text-sm text-primary underline"
-                      to={`/app/projects/${p}/export-jobs`}
-                    >
-                      Consultar exportações e baixar arquivo
-                    </Link>
                     {exportResult.isSuccess ? (
                       <p className="text-sm">
-                        Exportação #{exportResult.data.id} solicitada. O arquivo
-                        inclui as operações aplicadas deste projeto,
+                        <ExportJobStatus key={exportResult.data.id} projectId={p} job={exportResult.data} />{' '}
+                        O arquivo inclui as operações aplicadas deste projeto,
                         identificadas por ID.
                       </p>
                     ) : null}

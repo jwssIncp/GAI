@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useParams } from 'react-router-dom';
+import { useActionFromUrl } from '@/hooks/useActionFromUrl';
 import { normalizePage } from '@/api/pagination';
 import { MetricCard, ProgressCard } from '@/components/base/Cards';
 import { DataTable, type Column } from '@/components/base/DataTable';
@@ -84,6 +85,7 @@ export function ProjectImportSessionsPage() {
   const [canceling, setCanceling] = useState<ImportSession | null>(null);
   const [retrying, setRetrying] = useState<ImportSession | null>(null);
   const { hasPermission } = usePermissions();
+  useActionFromUrl('new', () => setCreateOpen(true), hasPermission('import-sessions:create'));
   const params = useMemo(() => ({ page, page_size: 20, status: status || undefined }), [page, status]);
   const query = useImportSessions(projectId, params);
   const create = useCreateImportSession(projectId);

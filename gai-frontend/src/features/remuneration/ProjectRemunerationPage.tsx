@@ -1,5 +1,6 @@
 import { Fragment, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
+import { useActionFromUrl } from "@/hooks/useActionFromUrl";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, ChevronDown, ChevronRight, CreditCard, Download, Pencil, Plus, RotateCcw, Trash2, XCircle } from "lucide-react";
 import { PageContainer } from "@/components/base/PageContainer";
@@ -112,6 +113,8 @@ export function ProjectRemunerationPage() {
   };
 
   const data = query.data;
+  // "Novo pagamento" do Resumo do projeto: abre o formulário de lançamento.
+  useActionFromUrl("new", () => setForm({ mode: "create" }), Boolean(data) && hasPermission("payments:create"));
   const requireApproval = data?.parameters.require_approval ?? true;
   const groups = useMemo(() => groupByAgent(data?.items ?? []), [data]);
   const canPay = (item: RemunerationItem) =>

@@ -231,11 +231,11 @@ function QuickActions({ project }: { project: Project }) {
   const locked = lockedStatuses.includes(project.status);
   const actions = [
     { label: 'Novo item', to: `/app/projects/${project.id}/inventory-items?new=1`, permissions: ['inventory-items:create'], icon: <Plus size={18} /> },
-    { label: 'Nova sessão de inventário', to: `/app/projects/${project.id}/inventory/sessions`, permissions: ['inventory-sessions:create'], icon: <Plus size={18} /> },
+    { label: 'Nova sessão de inventário', to: `/app/projects/${project.id}/inventory/sessions?new=1`, permissions: ['inventory-sessions:create'], icon: <Plus size={18} /> },
     { label: 'Importar base contábil', to: `/app/projects/${project.id}/accounting-items?import=1`, permissions: ['inventory-accounting-items:import'], icon: <FileSpreadsheet size={18} /> },
     { label: 'Gerar pendências', to: `/app/projects/${project.id}/pending-issues?generate=1`, permissions: ['inventory-pending-issues:generate'], icon: <AlertTriangle size={18} /> },
-    { label: 'Nova despesa', to: `/app/projects/${project.id}/finance?tab=expenses&new=1`, permissions: ['expenses:create'], icon: <CircleDollarSign size={18} /> },
-    { label: 'Novo pagamento', to: `/app/projects/${project.id}/finance?tab=payments&new=1`, permissions: ['payments:create'], icon: <CircleDollarSign size={18} /> },
+    { label: 'Nova despesa', to: `/app/projects/${project.id}/finance?new=1`, permissions: ['expenses:create'], icon: <CircleDollarSign size={18} /> },
+    { label: 'Novo pagamento', to: `/app/projects/${project.id}/finance/remuneration?new=1`, permissions: ['payments:create'], icon: <CircleDollarSign size={18} /> },
     { label: 'Nova exportação', to: `/app/projects/${project.id}/export-jobs?new=1`, permissions: ['export-jobs:create'], icon: <FileDown size={18} /> },
     { label: 'Nova importação', to: `/app/projects/${project.id}/import-sessions?new=1`, permissions: ['import-sessions:create'], icon: <FileUp size={18} /> },
     { label: 'Vincular inventariante', to: '#inventariantes', permissions: ['project-field-agents:assign'], icon: <UserPlus size={18} /> },

@@ -5,6 +5,8 @@ import { usePermissions } from '@/features/auth/usePermissions';
 import { canExportContent } from '@/features/export-jobs/exportContentPermissions';
 import { FormEvent, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { useActionFromUrl } from '@/hooks/useActionFromUrl';
+import { ExportJobStatus } from '@/features/export-jobs/ExportJobStatus';
 import { normalizePage } from '@/api/pagination';
 import { DataTable, type Column } from '@/components/base/DataTable';
 import { Kpi, KpiGrid } from '@/components/base/Cards';
@@ -28,6 +30,8 @@ export function ProjectInventorySessionsPage() {
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState<InventorySessionStatus | ''>('');
   const [createOpen, setCreateOpen] = useState(false);
+  const { hasPermission } = usePermissions();
+  useActionFromUrl('new', () => setCreateOpen(true), hasPermission('inventory-sessions:create'));
   const params = useMemo(() => ({ page, page_size: 20, status: status || undefined }), [page, status]);
   const query = useInventorySessions(projectId, params);
   const data = query.data ? normalizePage(query.data) : null;
@@ -142,7 +146,7 @@ function ExportReconciliationButton({ projectId }: { projectId: number }) {
       <Button type="button" size="sm" variant="secondary" disabled={mutation.isPending} onClick={() => mutation.mutate()}>
         <Download size={15} /> Exportar conciliação (Excel)
       </Button>
-      {mutation.isSuccess ? <span role="status">Exportação #{mutation.data.id} solicitada. <Link className="font-semibold text-primary hover:underline" to={`/app/projects/${projectId}/export-jobs`}>Baixar em Exportações</Link></span> : null}
+      {mutation.isSuccess ? <ExportJobStatus key={mutation.data.id} projectId={projectId} job={mutation.data} /> : null}
       {mutation.isError ? <span role="alert" className="text-destructive">{(mutation.error as Error).message}</span> : null}
     </div>
   );

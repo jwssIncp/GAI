@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Camera, Download, Eye, Pencil, Plus, RotateCcw, XCircle } from 'lucide-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link, useLocation, useParams } from 'react-router-dom';
+import { useLocation, useParams } from 'react-router-dom';
 import { exportJobsApi, inventoryItemsApi } from '@/api/endpoints';
 import { normalizePage } from '@/api/pagination';
 import { Kpi, KpiGrid } from '@/components/base/Cards';
@@ -20,6 +20,8 @@ import { PermissionGate } from '@/features/auth/PermissionGate';
 import { usePermissions } from '@/features/auth/usePermissions';
 import { formatDateTime, formatMoney } from '@/utils/format';
 import { InventoryItemDetailDrawer } from './InventoryItemDetailDrawer';
+import { useActionFromUrl } from '@/hooks/useActionFromUrl';
+import { ExportJobStatus } from '@/features/export-jobs/ExportJobStatus';
 import { InventoryItemForm } from './InventoryItemForm';
 import { ColumnValueFilter } from './ColumnValueFilter';
 import { columnFilters, type ColumnFilterValues } from './columnFilters';
@@ -135,6 +137,8 @@ function InventoryItemsWorkspace({projectId}:{projectId:number}) {
   const reactivate = useChangeInventoryItemStatus(projectId, 'reactivate');
   const { hasPermission } = usePermissions();
   const data = query.data ? normalizePage(query.data) : null;
+  // Atalhos do Resumo e da pendência: ?new=1 abre o formulário; ?item=N abre o detalhe do item.
+  useActionFromUrl('new', () => setCreateOpen(true), hasPermission('inventory-items:create'));
   const [panelHidden, setPanelHidden] = useState(false);
   const [hiddenColumns, setHiddenColumns] = useState<string[]>(loadHiddenColumns);
   const queryClient = useQueryClient();
@@ -226,7 +230,7 @@ function InventoryItemsWorkspace({projectId}:{projectId:number}) {
             <ColumnValueFilter key={filter.param} projectId={projectId} column={filter.column} label={filter.label} value={columnValues[filter.param] ?? ''} onChange={(value) => { setColumnValues((current) => ({ ...current, [filter.param]: value || undefined })); setPage(1); }} />
           ))}
         </DataPanelFilters>
-        {exportItems.isSuccess ? <p role="status" className="border-b border-border px-5 py-2 text-sm">Exportação #{exportItems.data.id} solicitada. <Link className="font-semibold text-primary hover:underline" to={`/app/projects/${projectId}/export-jobs`}>Acompanhar e baixar em Exportações</Link></p> : null}
+        {exportItems.isSuccess ? <p className="border-b border-border px-5 py-2 text-sm"><ExportJobStatus key={exportItems.data.id} projectId={projectId} job={exportItems.data} /></p> : null}
         {imagesZip.isError ? <div className="px-5 py-2"><ErrorState message={(imagesZip.error as Error).message} /></div> : null}
         {exportItems.isError ? <div className="px-5 py-2"><ErrorState message={(exportItems.error as Error).message} /></div> : null}
         {query.isLoading ? <LoadingState /> : query.isError ? <ErrorState message={(query.error as Error).message} onRetry={() => void query.refetch()} /> : data ? (

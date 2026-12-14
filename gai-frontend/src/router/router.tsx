@@ -26,6 +26,7 @@ import { BudgetLayout } from "@/features/budgets/BudgetLayout";
 import { BudgetsPage } from "@/features/budgets/BudgetsPage";
 import { BudgetPricingPage } from "@/features/budgets/BudgetPricingPage";
 import { BudgetDetailPage } from "@/features/budgets/BudgetDetailPage";
+import { ProjectContractsPage } from "@/features/contracts/ProjectContractsPage";
 import { createBrowserRouter, Navigate } from "react-router-dom";
 import { navigationPermissions } from "@/constants/navigation";
 import { AuthLayout } from "@/layouts/AuthLayout";
@@ -181,6 +182,11 @@ export const router = createBrowserRouter([
                 children: [{ path: "expenses/:projectId", element: <ProjectFinancePage /> }],
               },
               {
+                // Contrato aberto a partir de um recebível: fica no Financeiro.
+                element: <ProtectedRoute permissions={["receivables:read", "projects:read", "contracts:read"]} />,
+                children: [{ path: "contracts/:projectId", element: <ProjectContractsPage /> }],
+              },
+              {
                 element: <FinanceLayout />,
                 children: [
                   // /app/finance não tem tela própria: abre a 1ª tela financeira permitida.
@@ -264,6 +270,12 @@ export const router = createBrowserRouter([
                   { path: "pricing", element: <BudgetPricingPage /> },
                   { path: ":budgetId", element: <BudgetDetailPage /> },
                 ],
+              },
+              // Contratos do projeto abertos a partir de um orçamento: ficam no Comercial. A tela
+              // tem cabeçalho próprio, por isso fica fora do BudgetLayout.
+              {
+                element: <ProtectedRoute permissions={["projects:read", "contracts:read"]} />,
+                children: [{ path: "budgets/contracts/:projectId", element: <ProjectContractsPage /> }],
               },
             ],
           },

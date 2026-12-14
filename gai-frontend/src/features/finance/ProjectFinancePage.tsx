@@ -14,8 +14,13 @@ export function ProjectFinancePage() {
   const [searchParams] = useSearchParams();
   // Aberta pelo Financeiro (/app/finance/expenses/:id) ou pelo projeto: o redirecionamento fica no mesmo módulo.
   const fromFinance = useLocation().pathname.startsWith('/app/finance/');
-  if (searchParams.get('tab') === 'payments')
-    return <Navigate to={fromFinance ? `/app/finance/remuneration/${projectId}` : `/app/projects/${projectId}/finance/remuneration`} replace />;
+  if (searchParams.get('tab') === 'payments') {
+    // Mantém os demais parâmetros (ex.: new=1 do atalho "Novo pagamento").
+    const rest = new URLSearchParams(searchParams);
+    rest.delete('tab');
+    const query = rest.toString() ? `?${rest}` : '';
+    return <Navigate to={(fromFinance ? `/app/finance/remuneration/${projectId}` : `/app/projects/${projectId}/finance/remuneration`) + query} replace />;
+  }
 
   return (
     <PageContainer>

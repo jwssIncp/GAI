@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
+import { useActionFromUrl } from "@/hooks/useActionFromUrl";
 import {
   CheckCircle2,
   CreditCard,
@@ -105,6 +106,8 @@ export function ProjectExpensesPage({ projectId, description }: { projectId: num
   const [feedback, setFeedback] = useState<{ message: string; error?: boolean } | null>(null);
   const data = query.data;
   const closed = Boolean(data?.closure);
+  // "Nova despesa" do Resumo do projeto: abre o formulário quando o painel carregou e está aberto para edição.
+  useActionFromUrl("new", () => setDialog({ kind: "form", item: null }), Boolean(data) && !closed && hasPermission("expenses:create"));
 
   const refresh = async () => {
     await cache.invalidateQueries({ queryKey: expensesKeys.all });

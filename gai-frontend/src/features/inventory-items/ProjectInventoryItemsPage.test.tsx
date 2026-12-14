@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   images: vi.fn(),
   dashboard: vi.fn(),
   createExport: vi.fn(),
+  getExport: vi.fn(),
 }));
 
 vi.mock('@/api/endpoints', () => ({
@@ -33,7 +34,7 @@ vi.mock('@/api/endpoints', () => ({
   },
   inventoryItemImagesApi: { list: mocks.images },
   projectsApi: { dashboard: mocks.dashboard },
-  exportJobsApi: { create: mocks.createExport },
+  exportJobsApi: { create: mocks.createExport, get: mocks.getExport },
 }));
 
 const admin: CurrentUser = {
@@ -104,6 +105,7 @@ describe('ProjectInventoryItemsPage', () => {
     mocks.deactivate.mockResolvedValue({ ...item, status: 'inactive' });
     mocks.dashboard.mockResolvedValue({ inventory: { total_items: 40, evaluated_items: 10, pending_items: 25, divergent_items: 3, not_found_items: 2, duplicated_items: 0, removed_items: 0, inactive_items: 0, progress_percentage: 25 } });
     mocks.createExport.mockResolvedValue({ id: 77, type: 'inventory_items_xlsx', status: 'pending' });
+    mocks.getExport.mockResolvedValue({ id: 77, type: 'inventory_items_xlsx', status: 'finished', file_name: 'itens.xlsx' });
     window.localStorage.clear();
   });
 
@@ -120,7 +122,9 @@ describe('ProjectInventoryItemsPage', () => {
     expect(JSON.parse(window.localStorage.getItem('gai.inventory-items.hidden-columns') ?? '[]')).toEqual(['Marca']);
     await userEvent.click(screen.getByRole('button', { name: 'Exportar (Excel)' }));
     await waitFor(() => expect(mocks.createExport).toHaveBeenCalledWith(10, 'inventory_items_valuation_xlsx', undefined));
-    expect(await screen.findByRole('link', { name: 'Acompanhar e baixar em Exportações' })).toHaveAttribute('href', '/app/projects/10/export-jobs');
+    // O andamento fica na própria tela (sem levar para Exportações, no Painel Geral).
+    expect(await screen.findByText('Exportação #77 pronta.', { exact: false })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Exportações/ })).not.toBeInTheDocument();
   });
 
   it('renderiza listagem de itens', async () => {
@@ -192,7 +196,7 @@ describe('ProjectInventoryItemsPage', () => {
     await userEvent.click(await screen.findByLabelText('Visualizar item'));
     expect(await screen.findByText('Item #11 - Projeto #10')).toBeInTheDocument();
     expect(screen.getAllByText('Sala 10').length).toBeGreaterThan(0);
-  });
+  });
   it('edição apaga campo esvaziado com null e não oferece inativo/removido', async () => {
     mocks.update.mockResolvedValue({ ...item, brand: null });
     renderPage();
