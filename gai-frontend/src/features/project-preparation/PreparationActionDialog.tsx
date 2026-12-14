@@ -26,7 +26,8 @@ export function PreparationActionDialog({
   onDone,
 }: {
   projectId: number;
-  instance: Preparation;
+  /** Só o necessário para a transição (também vale para a lista geral). */
+  instance: Pick<Preparation, 'id' | 'kind' | 'title' | 'revision'>;
   action: PreparationAction;
   onClose: () => void;
   onDone: (message: string) => void;

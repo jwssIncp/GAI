@@ -3,10 +3,16 @@ import { api } from '@/api/http';
 import type {
   AnswerPayload,
   ClientEmail,
+  MessageChannel,
+  TechnicianMessage,
+  QuestionLabel,
+  QuestionRenameResult,
   CommunicationPreview,
   Preparation,
   PreparationContext,
   PreparationHistory,
+  PreparationOverviewPage,
+  PreparationOverviewParams,
   PreparationMetadata,
   PreparationTemplate,
   TemplatePayload,
@@ -17,9 +23,15 @@ const templatePath = (org: number) =>
 export const preparationKeys = {
   project: (id: number) => ['project-preparation', id] as const,
   openSummary: ['project-preparation-open-summary'] as const,
+  /** Lista geral da organização (entrada da aba Kick-off). */
+  overview: ['project-preparation-overview'] as const,
   templates: (org?: number) => ['preparation-templates', org] as const,
 };
 export const preparationApi = {
+  overview: (params: PreparationOverviewParams) =>
+    api
+      .get<PreparationOverviewPage>('/project-preparations', { params })
+      .then((r) => r.data),
   context: (id: number) =>
     api
       .get<PreparationContext>(`${projectPath(id)}/context`)
@@ -117,6 +129,46 @@ export const preparationApi = {
         data: { email_version },
       })
       .then((r) => r.data),
+  /** Mensagem de WhatsApp (ao técnico ou do grupo), gerada e, se houver, editada. Fica no histórico. */
+  message: (id: number, instance: number, channel: MessageChannel) =>
+    api
+      .get<TechnicianMessage>(`${projectPath(id)}/${instance}/${channel}`)
+      .then((r) => r.data),
+  saveMessage: (
+    id: number,
+    instance: number,
+    channel: MessageChannel,
+    payload: { version: number; source_revision: number; text: string },
+  ) =>
+    api
+      .put<TechnicianMessage>(`${projectPath(id)}/${instance}/${channel}`, payload)
+      .then((r) => r.data),
+  restoreMessage: (id: number, instance: number, channel: MessageChannel, version: number) =>
+    api
+      .delete<TechnicianMessage>(`${projectPath(id)}/${instance}/${channel}`, {
+        data: { version },
+      })
+      .then((r) => r.data),
+  /** Nome do item no modelo atual (e o texto original), para editar na linha. */
+  questionLabel: (id: number, instance: number, questionId: string) =>
+    api
+      .get<QuestionLabel>(
+        `${projectPath(id)}/${instance}/questions/${encodeURIComponent(questionId)}/label`,
+      )
+      .then((r) => r.data),
+  /** Publica nova versão do modelo com o novo nome; kick-offs em andamento recebem o texto. */
+  renameQuestion: (
+    id: number,
+    instance: number,
+    questionId: string,
+    payload: { template_version: number; label: string },
+  ) =>
+    api
+      .put<QuestionRenameResult>(
+        `${projectPath(id)}/${instance}/questions/${encodeURIComponent(questionId)}/label`,
+        payload,
+      )
+      .then((r) => r.data),
   communication: (
     id: number,
     instance: number,
@@ -200,6 +252,14 @@ export function usePreparationTemplates(org?: number) {
   });
 }
 /** Alerta ⚠ da sub-aba Kick-off: quantidade de kick-offs não concluídos. */
+/** Lista geral de kick-offs da organização, com busca, situação e paginação. */
+export function usePreparationOverview(params: PreparationOverviewParams) {
+  return useQuery({
+    queryKey: [...preparationKeys.overview, params],
+    queryFn: () => preparationApi.overview(params),
+    placeholderData: (previous) => previous,
+  });
+}
 export function useOpenKickoffs(enabled: boolean) {
   return useQuery({
     queryKey: preparationKeys.openSummary,
@@ -221,6 +281,7 @@ export function usePreparationMutation<T, TResult>(
         queryKey: preparationKeys.project(projectId),
       });
       await client.invalidateQueries({ queryKey: preparationKeys.openSummary });
+      await client.invalidateQueries({ queryKey: preparationKeys.overview });
     },
   });
 }

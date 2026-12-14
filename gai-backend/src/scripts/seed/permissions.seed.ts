@@ -4,6 +4,7 @@ import { ASSISTED_PERMISSIONS } from '../../modules/assisted-reconciliation/matc
 import { FIELD_PERMISSIONS } from '../../modules/field-coordination/field.policy';
 import { DataSource } from 'typeorm';
 import { PREPARATION_PERMISSIONS } from '../../modules/project-preparation/domain/preparation.types';
+import { SCHEDULE_PERMISSIONS } from '../../modules/inventory-schedule/schedule.policy';
 import { PermissionScope } from '../../modules/users/domain/enums/permission-scope.enum';
 import { PermissionEntity } from '../../modules/users/infrastructure/persistence/permission.entity';
 
@@ -816,6 +817,11 @@ export const PERMISSION_SEEDS: Array<{
   ...PREPARATION_PERMISSIONS.map((permission) => ({
     ...permission,
     resource: 'project-preparation',
+    scope: PermissionScope.ORGANIZATION,
+  })),
+  ...SCHEDULE_PERMISSIONS.map((permission) => ({
+    ...permission,
+    resource: 'inventory-schedule',
     scope: PermissionScope.ORGANIZATION,
   })),
 ];

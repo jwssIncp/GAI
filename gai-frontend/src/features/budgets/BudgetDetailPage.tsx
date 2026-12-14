@@ -120,7 +120,7 @@ function BudgetWorkspace({ id }: { id: number }) {
           hasPermission("projects:read") ? (
             <Link
               className="text-primary underline"
-              to={navigationHref(`/app/projects/${data.projectId}/contracts`, params)}
+              to={navigationHref(`/app/budgets/contracts/${data.projectId}`, params)}
             >
               Consultar contratos do projeto
             </Link>

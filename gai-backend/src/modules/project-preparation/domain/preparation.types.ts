@@ -115,12 +115,18 @@ export interface EmailTemplate {
   pending_title: string;
   /** Pendências numeradas; {deadline} = primeira sexta depois da data da reunião. */
   pendings: EmailLine[];
+  /** Tópicos (e blocos do rodapé) sem linha em branco entre eles (mensagem de WhatsApp). */
+  compact?: boolean;
 }
 export interface PreparationSnapshot {
   name: string;
   version: number;
   questions: PreparationQuestion[];
   email?: EmailTemplate | null;
+  /** Mensagem ao técnico (WhatsApp), no mesmo formato do e-mail. */
+  guidance?: EmailTemplate | null;
+  /** Mensagem do grupo de WhatsApp do projeto (descrição e primeira mensagem). */
+  group_message?: EmailTemplate | null;
 }
 export const ANSWER_STATES = [
   'pending',

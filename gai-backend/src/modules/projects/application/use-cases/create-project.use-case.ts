@@ -45,6 +45,8 @@ export class CreateProjectUseCase {
   async execute(
     dto: CreateProjectDto,
     actor: ProjectActorContext,
+    /** Transação aberta por quem chama (ex.: projeto criado junto com o contrato). */
+    transaction?: unknown,
   ): Promise<ProjectResponseDto> {
     const organizationId = this.scope.resolveOrganizationForCreate(
       actor,
@@ -103,34 +105,41 @@ export class CreateProjectUseCase {
       throw this.toValidationError(error);
     }
 
-    const saved = await this.repository.saveWithAudit(project, {
-      projectId: 0,
-      organizationId,
-      operation: ProjectAuditOperation.CREATE,
-      performedBy: actor.id,
-      changes: {
-        name: { before: null, after: project.name },
-        organization_id: { before: null, after: organizationId },
-        company_id: { before: null, after: dto.company_id },
-        status: { before: null, after: project.status },
-        code: { before: null, after: project.code },
-        project_type: { before: null, after: project.projectType },
-        description: { before: null, after: project.description },
-        start_date: { before: null, after: dto.start_date ?? null },
-        end_date: { before: null, after: dto.end_date ?? null },
-        finished_at: { before: null, after: null },
-        responsible_user_id: { before: null, after: project.responsibleUserId },
-        planning_responsible_user_id: {
-          before: null,
-          after: project.planningResponsibleUserId,
+    const saved = await this.repository.saveWithAudit(
+      project,
+      {
+        projectId: 0,
+        organizationId,
+        operation: ProjectAuditOperation.CREATE,
+        performedBy: actor.id,
+        changes: {
+          name: { before: null, after: project.name },
+          organization_id: { before: null, after: organizationId },
+          company_id: { before: null, after: dto.company_id },
+          status: { before: null, after: project.status },
+          code: { before: null, after: project.code },
+          project_type: { before: null, after: project.projectType },
+          description: { before: null, after: project.description },
+          start_date: { before: null, after: dto.start_date ?? null },
+          end_date: { before: null, after: dto.end_date ?? null },
+          finished_at: { before: null, after: null },
+          responsible_user_id: {
+            before: null,
+            after: project.responsibleUserId,
+          },
+          planning_responsible_user_id: {
+            before: null,
+            after: project.planningResponsibleUserId,
+          },
+          planning_notes: { before: null, after: project.planningNotes },
+          settings: { before: null, after: project.settings },
+          metadata: { before: null, after: project.metadata },
+          created_by_id: { before: null, after: actor.id },
+          created_at: { before: null, after: now.toISOString() },
         },
-        planning_notes: { before: null, after: project.planningNotes },
-        settings: { before: null, after: project.settings },
-        metadata: { before: null, after: project.metadata },
-        created_by_id: { before: null, after: actor.id },
-        created_at: { before: null, after: now.toISOString() },
       },
-    });
+      transaction,
+    );
 
     this.logger.info({
       operation: 'CREATE_PROJECT',

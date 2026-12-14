@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { CheckCircle2, Eye, Pencil, Plus, RefreshCw, ShieldAlert, XCircle } from 'lucide-react';
 import { useParams } from 'react-router-dom';
+import { useActionFromUrl } from '@/hooks/useActionFromUrl';
 import { normalizePage } from '@/api/pagination';
 import { DataTable, type Column } from '@/components/base/DataTable';
 import { EntityCombobox } from '@/components/base/EntityCombobox';
@@ -19,7 +20,9 @@ import { ConfirmDialog, DrawerForm, ModalForm } from '@/components/ui/dialog';
 import { PermissionGate } from '@/features/auth/PermissionGate';
 import { usePermissions } from '@/features/auth/usePermissions';
 import { formatDateTime } from '@/utils/format';
-import { PendingIssueDetailDrawer } from './PendingIssueDetailDrawer';
+import { PendingIssueDetailDrawer, type LinkedItem } from './PendingIssueDetailDrawer';
+import { InventoryItemDetailDrawer } from '@/features/inventory-items/InventoryItemDetailDrawer';
+import { AccountingItemDetailDrawer } from '@/features/accounting-items/AccountingItemDetailDrawer';
 import { PendingIssueForm } from './PendingIssueForm';
 import { EntityName } from '@/features/inventory-operations/EntityName';
 import { accountingItemSource, inventoryItemSource } from './pendingIssueSources';
@@ -62,6 +65,8 @@ export function ProjectPendingIssuesPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState<InventoryPendingIssue | null>(null);
   const [viewingId, setViewingId] = useState<number | undefined>();
+  // Item aberto pelo vínculo da pendência; ao fechar, volta para a pendência.
+  const [linked, setLinked] = useState<(LinkedItem & { issueId: number }) | null>(null);
   const [resolving, setResolving] = useState<InventoryPendingIssue | null>(null);
   const [ignoring, setIgnoring] = useState<InventoryPendingIssue | null>(null);
   const [canceling, setCanceling] = useState<InventoryPendingIssue | null>(null);
@@ -86,6 +91,7 @@ export function ProjectPendingIssuesPage() {
   const cancel = useCancelPendingIssue(projectId);
   const generate = useGeneratePendingIssues(projectId);
   const { hasPermission } = usePermissions();
+  useActionFromUrl('generate', () => setGenerateOpen(true), hasPermission('inventory-pending-issues:generate'));
   const data = query.data ? normalizePage(query.data) : null;
 
   const columns: Column<InventoryPendingIssue>[] = [
@@ -163,7 +169,33 @@ export function ProjectPendingIssuesPage() {
         {editing ? <PendingIssueForm projectId={projectId} initial={editing} busy={update.isPending} onSubmit={(payload) => update.mutate({ id: editing.id, payload: { ...payload, expected_updated_at: editing.updated_at } }, { onSuccess: () => setEditing(null) })} /> : null}
         {update.isError ? <ErrorState message={(update.error as Error).message} /> : null}
       </DrawerForm>
-      <PendingIssueDetailDrawer projectId={projectId} id={viewingId} open={Boolean(viewingId)} onOpenChange={(open) => !open && setViewingId(undefined)} />
+      <PendingIssueDetailDrawer
+        projectId={projectId}
+        id={viewingId}
+        open={Boolean(viewingId)}
+        onOpenChange={(open) => !open && setViewingId(undefined)}
+        onOpenItem={(item) => {
+          if (!viewingId) return;
+          setLinked({ ...item, issueId: viewingId });
+          setViewingId(undefined);
+        }}
+      />
+      {(['inventory', 'accounting'] as const).map((kind) => {
+        const Drawer = kind === 'inventory' ? InventoryItemDetailDrawer : AccountingItemDetailDrawer;
+        return (
+          <Drawer
+            key={kind}
+            projectId={projectId}
+            id={linked?.kind === kind ? linked.id : undefined}
+            open={linked?.kind === kind}
+            onOpenChange={(open) => {
+              if (open || !linked) return;
+              setViewingId(linked.issueId);
+              setLinked(null);
+            }}
+          />
+        );
+      })}
       <ResolutionModal issue={resolving} busy={resolve.isPending} onOpenChange={(open) => !open && setResolving(null)} onSubmit={(notes) => resolving && resolve.mutate({ id: resolving.id, payload: { resolution_notes: notes } }, { onSuccess: () => setResolving(null) })} />
       <IgnoreModal issue={ignoring} busy={ignore.isPending} onOpenChange={(open) => !open && setIgnoring(null)} onSubmit={(notes) => ignoring && ignore.mutate({ id: ignoring.id, payload: { resolution_notes: notes || undefined } }, { onSuccess: () => setIgnoring(null) })} />
       <ConfirmDialog

@@ -1,5 +1,5 @@
 import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState, type ReactNode } from 'react';
+import { useState, type DragEvent, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/utils/cn';
 import { formatDate } from '@/utils/format';
@@ -20,6 +20,7 @@ import type {
 } from './preparationTypes';
 import { questionGroupTags, requestAtKickoff } from './referenceTemplates';
 import { answerText, inlineChildren, isPercent, optionLabel, payloadOf, situationOf } from './answerHelpers';
+import { COLUMN_KEYS, columnLabels, type ColumnKey } from './columnOrder';
 import { ChipsEditor, ContactEditor, DateRangeEditor, ScheduleEditor, SequenceListEditor, StepperEditor, UnitAllocationsEditor } from './CompositeEditors';
 
 const SAVE_KEY = ['preparation-answer'] as const;
@@ -65,6 +66,9 @@ export function QuestionTable({
   projectId,
   instance,
   onEdit,
+  onRename,
+  columnOrder = [...COLUMN_KEYS],
+  onReorder,
 }: {
   caption: string;
   rows: PreparationQuestion[];
@@ -77,7 +81,24 @@ export function QuestionTable({
   projectId: number;
   instance: Preparation;
   onEdit: (id: string) => void;
+  /** Abre a edição do nome do item (só com permissão e kick-off em andamento). */
+  onRename?: (id: string) => void;
+  columnOrder?: ColumnKey[];
+  /** Nova ordem após arrastar um cabeçalho sobre outro. */
+  onReorder?: (order: ColumnKey[]) => void;
 }) {
+  const [dragging, setDragging] = useState<ColumnKey>();
+  const [target, setTarget] = useState<ColumnKey>();
+  const drop = (event: DragEvent, destination: ColumnKey) => {
+    event.preventDefault();
+    setTarget(undefined);
+    const origin = dragging;
+    setDragging(undefined);
+    if (!origin || origin === destination || !onReorder) return;
+    const next = columnOrder.filter((key) => key !== origin);
+    next.splice(columnOrder.indexOf(destination), 0, origin);
+    onReorder(next);
+  };
   const saver = useAnswerSaver(projectId, instance);
   // Pergunta numérica que define quantas sequências uma lista terá: vira contador − / +.
   const stepperIds = new Set(
@@ -104,15 +125,41 @@ export function QuestionTable({
           <caption className="sr-only">{caption}</caption>
           <thead className="bg-muted text-xs text-muted-foreground">
             <tr>
-              {['Nº', 'Realizado', 'Item', 'Grupo', 'Resposta', 'Observações', 'Ações'].map((header) => (
+              {columnOrder.map((key) => (
                 <th
-                  key={header}
+                  key={key}
                   scope="col"
-                  className={cn('border-b border-border px-4 py-3 font-semibold first:pl-5 last:pr-5', header === 'Ações' && 'print:hidden')}
+                  draggable={Boolean(onReorder)}
+                  title={onReorder ? 'Arraste para mover a coluna' : undefined}
+                  onDragStart={(event) => {
+                    setDragging(key);
+                    event.dataTransfer.effectAllowed = 'move';
+                    event.dataTransfer.setData('text/plain', key);
+                  }}
+                  onDragEnd={() => {
+                    setDragging(undefined);
+                    setTarget(undefined);
+                  }}
+                  onDragOver={(event) => {
+                    if (!dragging) return;
+                    event.preventDefault();
+                    setTarget(key);
+                  }}
+                  onDragLeave={() => setTarget((current) => (current === key ? undefined : current))}
+                  onDrop={(event) => drop(event, key)}
+                  className={cn(
+                    'border-b border-border px-4 py-3 font-semibold first:pl-5',
+                    onReorder && 'cursor-grab select-none',
+                    dragging === key && 'opacity-50',
+                    target === key && dragging !== key && 'bg-primary/10 shadow-[inset_2px_0_0_var(--color-primary)]',
+                  )}
                 >
-                  {header}
+                  {columnLabels[key]}
                 </th>
               ))}
+              <th scope="col" className="border-b border-border px-4 py-3 pr-5 font-semibold print:hidden">
+                Ações
+              </th>
             </tr>
           </thead>
           <tbody className="[&>tr:last-child>td]:border-b-0">
@@ -127,12 +174,14 @@ export function QuestionTable({
               const source = q.enabled_when?.[0]
                 ? questions.find((other) => other.id === q.enabled_when![0].question_id)
                 : undefined;
-              return (
-                <tr key={q.id} className={rowTone[tone]}>
-                  <td className={cn(cell, 'numeric w-12', situation === 'PENDENTE' && 'text-rose-700 dark:text-rose-300')}>
+              const cells: Record<ColumnKey, ReactNode> = {
+                num: (
+                  <td key="num" className={cn(cell, 'numeric w-12', situation === 'PENDENTE' && 'text-rose-700 dark:text-rose-300')}>
                     {String(number.get(q.id)).padStart(2, '0')}
                   </td>
-                  <td className={cn(cell, 'w-32')}>
+                ),
+                ok: (
+                  <td key="ok" className={cn(cell, 'w-32')}>
                     <RealizedToggle
                       question={q}
                       answer={a}
@@ -140,8 +189,11 @@ export function QuestionTable({
                       onToggle={() => saver.save(payloadOf(a, { realized: !a.realized }))}
                     />
                   </td>
-                  <td className={cell}>
-                    <span
+                ),
+                item: (
+                  <td key="item" className={cell}>
+                    <ItemLabel
+                      onRename={onRename ? () => onRename(q.id) : undefined}
                       className={cn(
                         'font-semibold',
                         situation === 'PENDENTE' && 'text-rose-800 dark:text-rose-200',
@@ -150,7 +202,7 @@ export function QuestionTable({
                       )}
                     >
                       {q.label}
-                    </span>
+                    </ItemLabel>
                     {asked ? <span className="mt-0.5 block text-xs font-semibold text-sky-700 dark:text-sky-300">* Solicitar no kick-off</span> : null}
                     {a.responsible_user_id || a.due_date ? (
                       <p className="mt-1 text-xs text-muted-foreground">
@@ -161,10 +213,14 @@ export function QuestionTable({
                       </p>
                     ) : null}
                   </td>
-                  <td className={cn(cell, 'w-32 text-xs')}>
+                ),
+                grupo: (
+                  <td key="grupo" className={cn(cell, 'w-32 text-xs')}>
                     {tag ? <span className="inline-flex rounded-md bg-sky-100 px-2 py-0.5 font-semibold text-sky-800 dark:bg-sky-900/50 dark:text-sky-100">{tag}</span> : null}
                   </td>
-                  <td className={cn(cell, 'min-w-56')}>
+                ),
+                resposta: (
+                  <td key="resposta" className={cn(cell, 'min-w-56')}>
                     {!a.applicable ? (
                       <span className="inline-flex rounded-md border border-dashed px-2 py-1 text-xs text-muted-foreground">
                         Bloqueado{source ? ` — depende de «${source.label}»` : ' pelas respostas atuais'}
@@ -185,11 +241,18 @@ export function QuestionTable({
                       </div>
                     )}
                   </td>
-                  <td className={cn(cell, 'w-[22%]')}>
+                ),
+                obs: (
+                  <td key="obs" className={cn(cell, 'w-[22%]')}>
                     {a.applicable ? (
                       <NotesEditor key={`${q.id}-notes-${instance.revision}`} answer={a} label={q.label} editable={canChange} busy={saver.busy} onSave={(notes) => saver.save(payloadOf(a, { notes }))} />
                     ) : null}
                   </td>
+                ),
+              };
+              return (
+                <tr key={q.id} className={rowTone[tone]}>
+                  {columnOrder.map((key) => cells[key])}
                   <td className={cn(cell, 'print:hidden')}>
                     {canChange ? (
                       <Button size="sm" variant="ghost" aria-label={`Detalhes: ${q.label}`} title="Responsável, prazo, N/A e unidades" onClick={() => onEdit(q.id)}>
@@ -204,6 +267,21 @@ export function QuestionTable({
         </table>
       </div>
     </div>
+  );
+}
+
+/** Texto do item; com permissão, clicar abre a edição do nome no modelo. */
+function ItemLabel({ onRename, className, children }: { onRename?: () => void; className: string; children: ReactNode }) {
+  if (!onRename) return <span className={className}>{children}</span>;
+  return (
+    <button
+      type="button"
+      title="Clique para editar o texto do item"
+      className={cn(className, 'cursor-text rounded-sm text-left hover:underline hover:decoration-dotted focus-visible:outline-2 focus-visible:outline-primary')}
+      onClick={onRename}
+    >
+      {children}
+    </button>
   );
 }
 

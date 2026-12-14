@@ -16,6 +16,7 @@ let userEvent = baseUserEvent.setup({ delay: null });
 const mocks = vi.hoisted(() => ({
   list: vi.fn(),
   create: vi.fn(),
+  createWithContract: vi.fn(),
   get: vi.fn(),
   update: vi.fn(),
   options: vi.fn(),
@@ -26,6 +27,7 @@ vi.mock("@/api/endpoints", () => ({
   projectsApi: {
     list: mocks.list,
     create: mocks.create,
+    createWithContract: mocks.createWithContract,
     get: mocks.get,
     update: mocks.update,
     options: mocks.options,
@@ -114,13 +116,19 @@ async function fillGeneral() {
     "  Projeto Novo  ",
   );
 }
-// Espera cada etapa aparecer (sob carga, a tela seguinte pode demorar a montar)
-// e termina só quando o botão "Criar projeto" da revisão já está na tela.
-async function review() {
-  for (let i = 0; i < 3; i++)
-    await userEvent.click(await screen.findByRole("button", { name: "Avançar" }));
-  await screen.findByRole("button", { name: "Criar projeto" });
+async function openDetails() {
+  await userEvent.click(screen.getByRole("button", { name: /Mais detalhes/ }));
 }
+const withContracts: CurrentUser = {
+  ...user,
+  permissions: [
+    ...permissions,
+    ...["contracts:read", "contracts:edit"].map((key) => ({
+      key,
+      scope: "ORGANIZATION" as const,
+    })),
+  ],
+};
 describe("Project registration and management", () => {
   beforeEach(() => {
     userEvent = baseUserEvent.setup({ delay: null });
@@ -164,20 +172,23 @@ describe("Project registration and management", () => {
       legal_name: "Organização Alpha",
     });
     mocks.create.mockResolvedValue(project);
+    mocks.createWithContract.mockResolvedValue({ project, contract_id: 5 });
     mocks.get.mockResolvedValue(project);
     mocks.update.mockResolvedValue(project);
   });
-  it("creates without client organization and without companies:read, using scoped options", async () => {
+  it("cria em uma tela só, sem organização do cliente nem companies:read, e abre o projeto", async () => {
     renderPage();
     await fillGeneral();
     expect(
       screen.queryByRole("combobox", { name: "Organização" }),
     ).not.toBeInTheDocument();
-    await review();
+    expect(
+      screen.queryByRole("navigation", { name: "Etapas do cadastro" }),
+    ).not.toBeInTheDocument();
     await userEvent.click(
       screen.getByRole("button", { name: "Criar projeto" }),
     );
-    await screen.findByRole("heading", { name: "Projeto criado" });
+    await screen.findByRole("heading", { name: "Resumo do projeto" });
     expect(mocks.create).toHaveBeenCalledTimes(1);
     expect(mocks.create.mock.calls[0][0]).toMatchObject({
       name: "Projeto Novo",
@@ -185,6 +196,7 @@ describe("Project registration and management", () => {
     });
     expect(mocks.create.mock.calls[0][0]).not.toHaveProperty("organization_id");
     expect(mocks.create.mock.calls[0][0]).not.toHaveProperty("status");
+    expect(mocks.createWithContract).not.toHaveBeenCalled();
     expect(mocks.options).toHaveBeenCalledWith(
       "create",
       expect.objectContaining({
@@ -193,50 +205,49 @@ describe("Project registration and management", () => {
       }),
     );
   });
-  it("validates each step and preserves general fields while navigating back", async () => {
+  it("valida a empresa e mantém o que foi digitado", async () => {
     renderPage();
-    await userEvent.click(screen.getByRole("button", { name: "Avançar" }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Criar projeto" }),
+    );
     expect(await screen.findByText("Selecione a empresa")).toBeInTheDocument();
     await fillGeneral();
+    await openDetails();
     await userEvent.type(
       screen.getByLabelText("Descrição"),
       "Descrição detalhada",
     );
-    await userEvent.click(screen.getByRole("button", { name: "Avançar" }));
-    await userEvent.click(screen.getByRole("button", { name: "Voltar" }));
+    await openDetails();
+    await openDetails();
     expect(screen.getByLabelText("Nome do projeto")).toHaveValue(
       "  Projeto Novo  ",
     );
     expect(screen.getByLabelText("Descrição")).toHaveValue(
       "Descrição detalhada",
     );
-    expect(screen.getByLabelText("Empresa contratante")).toHaveValue("3");
+    expect(mocks.create).not.toHaveBeenCalled();
   });
-  it("includes planning, type and code in review and payload", async () => {
+  it("envia planejamento, tipo e código preenchidos em Mais detalhes", async () => {
     renderPage();
     await fillGeneral();
-    await userEvent.type(
-      screen.getByLabelText("Código do projeto"),
-      "inv-2026",
-    );
     await userEvent.selectOptions(
       screen.getByLabelText("Tipo de projeto"),
       "inventory_valuation",
     );
-    await userEvent.click(screen.getByRole("button", { name: "Avançar" }));
     await screen.findAllByRole("option", { name: "Responsável Alpha" });
     await userEvent.selectOptions(
       screen.getByLabelText("Responsável pelo projeto"),
       "8",
     );
+    await openDetails();
+    await userEvent.type(
+      screen.getByLabelText("Código do projeto"),
+      "inv-2026",
+    );
     await userEvent.type(
       screen.getByLabelText("Observações de planejamento"),
       "Plano de campo",
     );
-    await userEvent.click(screen.getByRole("button", { name: "Avançar" }));
-    await userEvent.click(screen.getByRole("button", { name: "Avançar" }));
-    expect(screen.getByText("Empresa Alpha")).toBeInTheDocument();
-    expect(screen.getByText("Plano de campo")).toBeInTheDocument();
     await userEvent.click(
       screen.getByRole("button", { name: "Criar projeto" }),
     );
@@ -254,22 +265,23 @@ describe("Project registration and management", () => {
   it("blocks inconsistent planned dates", async () => {
     renderPage();
     await fillGeneral();
-    await userEvent.click(screen.getByRole("button", { name: "Avançar" }));
     await userEvent.type(
-      screen.getByLabelText("Data prevista de início"),
+      screen.getByLabelText("Início previsto"),
       "2026-11-30",
     );
     await userEvent.type(
-      screen.getByLabelText("Data prevista de término"),
+      screen.getByLabelText("Término previsto"),
       "2026-11-03",
     );
-    await userEvent.click(screen.getByRole("button", { name: "Avançar" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Criar projeto" }),
+    );
     expect(
       await screen.findByText("A data final deve ser maior ou igual a inicial"),
     ).toBeInTheDocument();
     expect(mocks.create).not.toHaveBeenCalled();
   });
-  it("allows editing new fields, clearing optional fields and keeps tenant/company/status immutable", async () => {
+  it("edita na janela lateral, limpa opcionais e mantém organização, empresa e situação", async () => {
     mocks.get.mockResolvedValue({
       ...project,
       description: "Texto anterior",
@@ -277,19 +289,20 @@ describe("Project registration and management", () => {
       end_date: "2026-02-01",
     });
     renderPage("/app/projects?edit=10");
-    await screen.findByLabelText("Nome do projeto");
-    await userEvent.clear(screen.getByLabelText("Descrição"));
-    await userEvent.click(screen.getByRole("button", { name: "Avançar" }));
-    await userEvent.clear(screen.getByLabelText("Data prevista de início"));
-    await userEvent.clear(screen.getByLabelText("Data prevista de término"));
+    const drawer = await screen.findByRole("dialog", {
+      name: "Editar projeto",
+    });
+    await within(drawer).findByLabelText("Nome do projeto");
+    expect(within(drawer).getByText(/Empresa Alpha/)).toBeInTheDocument();
+    await userEvent.clear(within(drawer).getByLabelText("Descrição"));
+    await userEvent.clear(within(drawer).getByLabelText("Início previsto"));
+    await userEvent.clear(within(drawer).getByLabelText("Término previsto"));
     await userEvent.type(
-      screen.getByLabelText("Observações de planejamento"),
+      within(drawer).getByLabelText("Observações de planejamento"),
       "Plano revisado",
     );
-    await userEvent.click(screen.getByRole("button", { name: "Avançar" }));
-    await userEvent.click(screen.getByRole("button", { name: "Avançar" }));
     await userEvent.click(
-      screen.getByRole("button", { name: "Salvar alterações" }),
+      within(drawer).getByRole("button", { name: "Salvar alterações" }),
     );
     await waitFor(() => expect(mocks.update).toHaveBeenCalled());
     const payload = mocks.update.mock.calls[0][1];
@@ -301,8 +314,13 @@ describe("Project registration and management", () => {
     });
     for (const field of ["organization_id", "company_id", "status"])
       expect(payload).not.toHaveProperty(field);
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Editar projeto" }),
+      ).not.toBeInTheDocument(),
+    );
   });
-  it("returns field errors to their step without losing entered data", async () => {
+  it("abre Mais detalhes no erro de campo sem perder o que foi digitado", async () => {
     mocks.create.mockRejectedValue(
       new ApiError(409, {
         code: "PROJECT_CODE_ALREADY_EXISTS",
@@ -312,13 +330,13 @@ describe("Project registration and management", () => {
     );
     renderPage();
     await fillGeneral();
-    await review();
     await userEvent.click(
       screen.getByRole("button", { name: "Criar projeto" }),
     );
+    expect(await screen.findByText("Informe um código único")).toBeVisible();
     expect(
-      await screen.findByText("Informe um código único"),
-    ).toBeInTheDocument();
+      screen.getByRole("button", { name: /Mais detalhes/ }),
+    ).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByLabelText("Nome do projeto")).toHaveValue(
       "  Projeto Novo  ",
     );
@@ -329,7 +347,6 @@ describe("Project registration and management", () => {
     );
     renderPage();
     await fillGeneral();
-    await review();
     await userEvent.click(
       screen.getByRole("button", { name: "Criar projeto" }),
     );
@@ -340,7 +357,7 @@ describe("Project registration and management", () => {
       screen.getByRole("button", { name: "Criar projeto" }),
     );
     expect(
-      await screen.findByRole("heading", { name: "Projeto criado" }),
+      await screen.findByRole("heading", { name: "Resumo do projeto" }),
     ).toBeInTheDocument();
   });
   it("requires confirmation before discarding and can keep editing", async () => {
@@ -351,14 +368,12 @@ describe("Project registration and management", () => {
       await screen.findByRole("heading", { name: "Descartar alterações?" }),
     ).toBeInTheDocument();
     // ConfirmDialog: "Voltar" fecha sem descartar.
-    await userEvent.click(
-      screen.getAllByRole("button", { name: "Voltar" }).at(-1)!,
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Voltar" }));
     expect(screen.getByLabelText("Nome do projeto")).toHaveValue(
       "  Projeto Novo  ",
     );
     await userEvent.click(screen.getByRole("button", { name: "Cancelar" }));
-    await userEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+    await userEvent.click(screen.getByRole("button", { name: "Descartar" }));
     expect(
       await screen.findByRole("heading", { name: "Painel Geral" }),
     ).toBeInTheDocument();
@@ -373,7 +388,6 @@ describe("Project registration and management", () => {
     );
     renderPage();
     await fillGeneral();
-    await review();
     await userEvent.dblClick(
       screen.getByRole("button", { name: "Criar projeto" }),
     );
@@ -382,7 +396,98 @@ describe("Project registration and management", () => {
       screen.getByRole("button", { name: "Criar projeto" }),
     ).toBeDisabled();
     resolve(project);
-    await screen.findByRole("heading", { name: "Projeto criado" });
+    await screen.findByRole("heading", { name: "Resumo do projeto" });
+  });
+  it("cria pela janela lateral da lista e continua no Painel Geral", async () => {
+    renderPage("/app/projects");
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Novo projeto" }),
+    );
+    const drawer = await screen.findByRole("dialog", { name: "Novo projeto" });
+    await fillGeneral();
+    await userEvent.click(
+      within(drawer).getByRole("button", { name: "Criar projeto" }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Novo projeto" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByRole("heading", { name: "Painel Geral" }),
+    ).toBeInTheDocument();
+  });
+  it("cria o projeto com os dados comerciais numa única gravação", async () => {
+    renderPage("/app/projects/new", withContracts);
+    await fillGeneral();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Adicionar dados comerciais" }),
+    );
+    await userEvent.type(
+      screen.getByLabelText("Data do contrato"),
+      "2026-12-01",
+    );
+    await userEvent.type(
+      screen.getByLabelText("Valor do contrato (R$)"),
+      "48.000,00",
+    );
+    await userEvent.type(screen.getByLabelText("Segmento"), "SAÚDE");
+    await userEvent.type(
+      screen.getByLabelText("Quantidade estimada de itens"),
+      "1200",
+    );
+    expect(screen.getByText(/Valor por item: R\$\s*40,00/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Inventário" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "CPC 27" }));
+    await userEvent.click(
+      screen.getByRole("checkbox", { name: "Cliente recorrente" }),
+    );
+    await userEvent.selectOptions(
+      screen.getByLabelText("Despesas por conta de"),
+      "client",
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Criar projeto" }),
+    );
+    await screen.findByRole("heading", { name: "Resumo do projeto" });
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.createWithContract).toHaveBeenCalledTimes(1);
+    const sent = mocks.createWithContract.mock.calls[0][0];
+    expect(sent.project).toMatchObject({ name: "Projeto Novo", company_id: 3 });
+    expect(sent.contract).toMatchObject({
+      number: null,
+      contracted_on: "2026-12-01",
+      original_value: "48000.00",
+      segment: "SAÚDE",
+      estimated_assets: 1200,
+      services: ["Inventário", "CPC 27"],
+      recurring: true,
+      expenses_paid_by: "client",
+      tags_paid_by: null,
+      payment_plan: null,
+    });
+  });
+  it("sem permissão de contrato não oferece dados comerciais", async () => {
+    renderPage();
+    await fillGeneral();
+    expect(
+      screen.queryByRole("button", { name: "Adicionar dados comerciais" }),
+    ).not.toBeInTheDocument();
+  });
+  it("dados comerciais removidos antes de salvar não criam contrato", async () => {
+    renderPage("/app/projects/new", withContracts);
+    await fillGeneral();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Adicionar dados comerciais" }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Remover" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Criar projeto" }),
+    );
+    await screen.findByRole("heading", { name: "Resumo do projeto" });
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+    expect(mocks.createWithContract).not.toHaveBeenCalled();
   });
   it("clears organization-bound company and responsible selections for PLATFORM_ADMIN", async () => {
     const platform: CurrentUser = {
@@ -401,7 +506,9 @@ describe("Project registration and management", () => {
       ],
     };
     renderPage("/app/projects/new", platform);
-    await userEvent.click(screen.getByRole("button", { name: "Avançar" }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Criar projeto" }),
+    );
     expect(
       await screen.findByText("Selecione a organização"),
     ).toBeInTheDocument();
@@ -411,28 +518,24 @@ describe("Project registration and management", () => {
       "1",
     );
     await fillGeneral();
-    await userEvent.click(screen.getByRole("button", { name: "Avançar" }));
-    const responsible = await screen.findByLabelText("Responsável pelo projeto");
-    await within(responsible).findByRole("option", { name: "Responsável Alpha" });
-    await userEvent.selectOptions(
-      responsible,
-      "8",
+    const responsible = await screen.findByLabelText(
+      "Responsável pelo projeto",
     );
-    await userEvent.click(screen.getByRole("button", { name: "Voltar" }));
+    await within(responsible).findByRole("option", {
+      name: "Responsável Alpha",
+    });
+    await userEvent.selectOptions(responsible, "8");
     await userEvent.selectOptions(
       screen.getByRole("combobox", { name: "Organização" }),
       "2",
     );
     expect(screen.getByLabelText("Empresa contratante")).toHaveValue("");
+    expect(screen.getByLabelText("Responsável pelo projeto")).toHaveValue("");
     await screen.findByRole("option", { name: "Empresa Beta" });
     await userEvent.selectOptions(
       screen.getByLabelText("Empresa contratante"),
       "4",
     );
-    await userEvent.click(screen.getByRole("button", { name: "Avançar" }));
-    expect(screen.getByLabelText("Responsável pelo projeto")).toHaveValue("");
-    await userEvent.click(screen.getByRole("button", { name: "Avançar" }));
-    await userEvent.click(screen.getByRole("button", { name: "Avançar" }));
     await userEvent.click(
       screen.getByRole("button", { name: "Criar projeto" }),
     );
@@ -528,19 +631,34 @@ describe("Project registration and management", () => {
     ).not.toBeInTheDocument();
   });
   it("resets company pagination when the platform administrator changes organization", async () => {
-    mocks.options.mockImplementation(async (_purpose, params) => ({
-      organization_id: params.organization_id,
-      items: [
-        {
-          id: params.organization_id === 2 ? 4 : 3,
-          name: params.organization_id === 2 ? "Empresa Beta" : "Empresa Alpha",
-        },
-      ],
-      page: params.page ?? 1,
-      page_size: 20,
-      total_items: 40,
-      total_pages: 2,
-    }));
+    // Só as empresas têm duas páginas; os responsáveis (na mesma tela) têm uma.
+    mocks.options.mockImplementation(async (_purpose, params) =>
+      params.resource === "users"
+        ? {
+            organization_id: params.organization_id,
+            items: [{ id: 8, name: "Responsável Alpha" }],
+            page: 1,
+            page_size: 20,
+            total_items: 1,
+            total_pages: 1,
+          }
+        : {
+            organization_id: params.organization_id,
+            items: [
+              {
+                id: params.organization_id === 2 ? 4 : 3,
+                name:
+                  params.organization_id === 2
+                    ? "Empresa Beta"
+                    : "Empresa Alpha",
+              },
+            ],
+            page: params.page ?? 1,
+            page_size: 20,
+            total_items: 40,
+            total_pages: 2,
+          },
+    );
     const platform: CurrentUser = {
       ...user,
       organization_id: null,

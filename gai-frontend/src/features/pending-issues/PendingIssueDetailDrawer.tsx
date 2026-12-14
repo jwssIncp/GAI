@@ -1,16 +1,24 @@
-import { Link } from 'react-router-dom';
 import { MetricCard } from '@/components/base/Cards';
 import { ErrorState, LoadingState } from '@/components/base/States';
 import { StatusBadge } from '@/components/base/StatusBadge';
 import { DrawerForm } from '@/components/ui/dialog';
+import { usePermissions } from '@/features/auth/usePermissions';
 import { formatDateTime } from '@/utils/format';
 import { userLabel } from '@/utils/userName';
 import { pendingIssueSeverityLabels, pendingIssueStatusLabels, pendingIssueTypeLabels } from './pendingIssueSchemas';
 import { useProjectPendingIssue } from './pendingIssuesQueries';
 
-export function PendingIssueDetailDrawer({ projectId, id, open, onOpenChange }: { projectId: number; id?: number; open: boolean; onOpenChange: (open: boolean) => void }) {
+export type LinkedItem = { kind: 'inventory' | 'accounting'; id: number };
+
+/**
+ * Detalhe da pendência. Os vínculos abrem o detalhe do próprio item ali mesmo (onOpenItem),
+ * sem levar para a lista de itens de outra área.
+ */
+export function PendingIssueDetailDrawer({ projectId, id, open, onOpenChange, onOpenItem }: { projectId: number; id?: number; open: boolean; onOpenChange: (open: boolean) => void; onOpenItem?: (item: LinkedItem) => void }) {
   const query = useProjectPendingIssue(projectId, open ? id : undefined);
   const issue = query.data;
+  const { hasPermission } = usePermissions();
+  const linkClass = 'w-fit text-left text-primary hover:underline';
 
   return (
     <DrawerForm open={open} onOpenChange={onOpenChange} title="Detalhes da pendência">
@@ -42,8 +50,8 @@ export function PendingIssueDetailDrawer({ projectId, id, open, onOpenChange }: 
           <section className="rounded-lg border bg-muted/30 p-4">
             <h3 className="font-semibold">Vínculos</h3>
             <div className="mt-3 grid gap-2">
-              {issue.inventory_item_id ? <Link className="text-primary hover:underline" to={`/app/projects/${projectId}/inventory-items`}>Item inventariado #{issue.inventory_item_id}</Link> : <span className="text-muted-foreground">Sem item inventariado vinculado</span>}
-              {issue.accounting_item_id ? <Link className="text-primary hover:underline" to={`/app/projects/${projectId}/accounting-items`}>Item contábil #{issue.accounting_item_id}</Link> : <span className="text-muted-foreground">Sem item contábil vinculado</span>}
+              {issue.inventory_item_id ? (onOpenItem && hasPermission('inventory-items:read') ? <button type="button" className={linkClass} onClick={() => onOpenItem({ kind: 'inventory', id: issue.inventory_item_id! })}>Item inventariado #{issue.inventory_item_id}</button> : <span>Item inventariado #{issue.inventory_item_id}</span>) : <span className="text-muted-foreground">Sem item inventariado vinculado</span>}
+              {issue.accounting_item_id ? (onOpenItem && hasPermission('inventory-accounting-items:read') ? <button type="button" className={linkClass} onClick={() => onOpenItem({ kind: 'accounting', id: issue.accounting_item_id! })}>Item contábil #{issue.accounting_item_id}</button> : <span>Item contábil #{issue.accounting_item_id}</span>) : <span className="text-muted-foreground">Sem item contábil vinculado</span>}
             </div>
           </section>
           {issue.metadata ? (

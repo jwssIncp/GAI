@@ -29,6 +29,8 @@ import { ContractsModule } from '../../src/modules/contracts/contracts.module';
 import { ASSISTED_ENTITIES } from '../../src/modules/assisted-reconciliation/assisted.entity';
 import { AssistedReconciliationModule } from '../../src/modules/assisted-reconciliation/assisted.module';
 import { FIELD_ENTITIES } from '../../src/modules/field-coordination/field.entity';
+import { INVENTORY_SCHEDULE_ENTITIES } from '../../src/modules/inventory-schedule/schedule.entity';
+import { InventoryScheduleModule } from '../../src/modules/inventory-schedule/schedule.module';
 import { FieldCoordinationModule } from '../../src/modules/field-coordination/field.module';
 import { INestApplication } from '@nestjs/common';
 import { createValidationPipe } from '../../src/common/validation/validation-exception.factory';
@@ -242,6 +244,7 @@ export async function createTestApp(
           ...EXPENSE_ACCOUNTABILITY_ENTITIES,
           ...PREPARATION_ENTITIES,
           ...FIELD_ENTITIES,
+          ...INVENTORY_SCHEDULE_ENTITIES,
           ...ASSISTED_ENTITIES,
           ...CONTRACT_ENTITIES,
           ...BUDGET_ENTITIES,
@@ -295,6 +298,7 @@ export async function createTestApp(
       ExpenseAccountabilitiesModule,
       ProjectPreparationModule,
       FieldCoordinationModule,
+      InventoryScheduleModule,
       ContractsModule,
       BudgetsModule,
       ReceivablesModule,

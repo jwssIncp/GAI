@@ -11,6 +11,7 @@ import { SearchInput } from "@/components/base/SearchInput";
 import { ErrorState, LoadingState } from "@/components/base/States";
 import { StatusBadge } from "@/components/base/StatusBadge";
 import { Button } from "@/components/ui/button";
+import { DrawerForm } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/toast-context";
 import { useAuth } from "@/features/auth/AuthContext";
 import { PermissionGate } from "@/features/auth/PermissionGate";
@@ -24,7 +25,7 @@ import type {
   UpdateProjectRequest,
 } from "@/types/api";
 import { ProjectForm } from "./ProjectForm";
-import { ProjectCreatePage } from "./ProjectCreatePage";
+import { useProjectCreation } from "./useProjectCreation";
 import { ProjectLifecycleActions } from "./ProjectLifecycleActions";
 import { ProjectsDashboard, ProjectsKpis } from "./ProjectsDashboard";
 import { ProjectRegistrationSelect } from "./ProjectRegistrationSelect";
@@ -130,19 +131,22 @@ export function ProjectsPage() {
     });
   }
 
-  if (searchParams.get("new") === "1")
-    return (
-      <PermissionGate permissions={["projects:create"]}>
-        <ProjectCreatePage />
-      </PermissionGate>
-    );
-  if (editId)
-    return (
-      <PageContainer>
-        <PageHeader
-          title="Editar projeto"
-          description="Atualize o cadastro e o planejamento, preservando os vínculos do projeto."
-        />
+  const creating = searchParams.get("new") === "1";
+  const editorOpen = creating || Boolean(editId);
+  const editor = (
+    <DrawerForm
+      open={editorOpen}
+      onOpenChange={(open) => {
+        if (!open) closeEditor();
+      }}
+      title={creating ? "Novo projeto" : "Editar projeto"}
+    >
+      {creating ? (
+        <PermissionGate permissions={["projects:create"]}>
+          <ProjectCreateDrawerForm onDone={closeEditor} />
+        </PermissionGate>
+      ) : null}
+      {!creating && editId ? (
         <PermissionGate permissions={["projects:update"]}>
           {editing.isLoading ? (
             <LoadingState label="Carregando projeto" />
@@ -163,13 +167,13 @@ export function ProjectsPage() {
               mode="edit"
               initial={editing.data}
               busy={updateProject.isPending}
-              onSubmit={update}
+              onSubmit={(payload) => update(payload as UpdateProjectRequest)}
               onCancel={closeEditor}
               onComplete={closeEditor}
             />
           ) : null}
           {editing.data && !canMutateProjectOperations(editing.data.status) ? (
-            <div className="premium-panel grid gap-4 p-5">
+            <div className="grid gap-4">
               <p>
                 O status atual mantém o projeto somente para consulta. Os dados
                 principais não podem ser editados.
@@ -180,8 +184,9 @@ export function ProjectsPage() {
             </div>
           ) : null}
         </PermissionGate>
-      </PageContainer>
-    );
+      ) : null}
+    </DrawerForm>
+  );
 
   const columns = [
     {
@@ -274,9 +279,7 @@ export function ProjectsPage() {
             <Button
               type="button"
               onClick={() =>
-                navigate(
-                  `/app/projects/new?return_to=${encodeURIComponent(`/app/projects?${searchParams}`)}`,
-                )
+                updateParams({ new: 1, edit: undefined }, false)
               }
             >
               Novo projeto
@@ -418,6 +421,7 @@ export function ProjectsPage() {
           </div>
         </ProjectsListPanel>
       ) : null}
+      {editor}
     </PageContainer>
   );
 }
@@ -505,3 +509,19 @@ const contractColumns = [
       !item.contract ? "—" : contractDate(item.contract.contracted_on),
   },
 ];
+
+/** Criação na janela lateral da lista: ao salvar, fecha e o projeto aparece na lista. */
+function ProjectCreateDrawerForm({ onDone }: { onDone: () => void }) {
+  const { submit, busy } = useProjectCreation();
+  return (
+    <ProjectForm
+      mode="create"
+      busy={busy}
+      onSubmit={async (payload, contract) => {
+        await submit(payload, contract);
+      }}
+      onCancel={onDone}
+      onComplete={onDone}
+    />
+  );
+}

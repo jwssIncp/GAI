@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => ({
   ignore: vi.fn(),
   cancel: vi.fn(),
   generate: vi.fn(),
+  getInventoryItem: vi.fn(),
+  getAccountingItem: vi.fn(),
 }));
 
 vi.mock('@/api/http', async (importOriginal) => ({ ...await importOriginal<typeof import('@/api/http')>(), api: { get: mocks.apiGet } }));
@@ -52,6 +54,9 @@ vi.mock('@/api/endpoints', () => ({
     cancel: mocks.cancel,
     generate: mocks.generate,
   },
+  inventoryItemsApi: { getByProject: mocks.getInventoryItem },
+  inventoryItemImagesApi: { list: vi.fn().mockResolvedValue({ items: [], page: 1, page_size: 6, total_items: 0, total_pages: 0 }) },
+  accountingItemsApi: { get: mocks.getAccountingItem },
 }));
 
 const admin: CurrentUser = {
@@ -126,6 +131,22 @@ describe('ProjectPendingIssuesPage', () => {
     mocks.ignore.mockResolvedValue({ ...issue, status: 'ignored' });
     mocks.cancel.mockResolvedValue({ ...issue, status: 'cancelled' });
     mocks.generate.mockResolvedValue({ created: 3, skipped: 1 });
+  });
+
+  it('o vínculo da pendência abre o detalhe do item ali mesmo e, ao fechar, volta para a pendência', async () => {
+    mocks.getInventoryItem.mockResolvedValue(inventoryItems[0]);
+    mocks.getAccountingItem.mockResolvedValue(accountingItems[0]);
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Visualizar pendência' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Item inventariado #11' }));
+    expect(await screen.findByRole('heading', { name: 'Detalhes do item' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Detalhes da pendência' })).not.toBeInTheDocument();
+    await waitFor(() => expect(mocks.getInventoryItem).toHaveBeenCalledWith(10, 11));
+    await userEvent.click(screen.getByRole('button', { name: 'Fechar' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Item contábil #21' }));
+    expect(await screen.findByRole('heading', { name: 'Detalhes do item contábil' })).toBeInTheDocument();
+    await waitFor(() => expect(mocks.getAccountingItem).toHaveBeenCalledWith(10, 21));
+    expect(screen.queryByRole('link', { name: /Item/ })).not.toBeInTheDocument();
   });
 
   it('renderiza listagem de pendencias', async () => {

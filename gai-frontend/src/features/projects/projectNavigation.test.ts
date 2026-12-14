@@ -13,6 +13,8 @@ const previousTabs: Array<[path: string, permissions: string[]]> = [
   ["field-coordination", ["field-coordination:read"]],
   ["inventory-items", ["inventory-items:read"]],
   ["plate-report", ["inventory-items:read"]],
+  // Paridade do cronograma (C2): aba própria no Inventário.
+  ["inventory-schedule", ["inventory-schedule:read"]],
   ["inventory/sessions", ["inventory-sessions:read"]],
   ["accounting-items", ["inventory-accounting-items:read"]],
   ["pending-issues", ["inventory-pending-issues:read"]],

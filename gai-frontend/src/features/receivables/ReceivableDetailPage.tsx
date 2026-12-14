@@ -127,7 +127,7 @@ export function ReceivableDetailPage() {
         {r.contractId && r.projectId && hasPermission("contracts:read") && (
           <Link
             className="text-primary"
-            to={navigationHref(`/app/projects/${r.projectId}/contracts?contract=${r.contractId}`, p)}
+            to={navigationHref(`/app/finance/contracts/${r.projectId}?contract=${r.contractId}`, p)}
           >
             Consultar contrato
           </Link>

@@ -193,8 +193,10 @@ export class ContractService {
     projectId: number,
     dto: ContractDataDto,
     actor: ProjectActorContext,
+    /** Transação aberta por quem chama (ex.: projeto criado junto com o contrato). */
+    transaction?: EntityManager,
   ) {
-    return this.ds.transaction(async (m) => {
+    const run = async (m: EntityManager) => {
       const p = await this.project(m, projectId, actor, true),
         d = normalizeContract(dto),
         c = await this.company(m, p, d.company_id);
@@ -232,7 +234,8 @@ export class ContractService {
         }),
       );
       return this.version(m, row, actor, 'create', 'Cadastro contratual');
-    });
+    };
+    return transaction ? run(transaction) : this.ds.transaction(run);
   }
   async edit(
     projectId: number,

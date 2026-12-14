@@ -26,6 +26,7 @@ import { BudgetLayout } from "@/features/budgets/BudgetLayout";
 import { BudgetsPage } from "@/features/budgets/BudgetsPage";
 import { BudgetPricingPage } from "@/features/budgets/BudgetPricingPage";
 import { BudgetDetailPage } from "@/features/budgets/BudgetDetailPage";
+import { ProjectContractsPage } from "@/features/contracts/ProjectContractsPage";
 import { createBrowserRouter, Navigate } from "react-router-dom";
 import { navigationPermissions } from "@/constants/navigation";
 import { AuthLayout } from "@/layouts/AuthLayout";
@@ -56,6 +57,7 @@ import { CompanyDetailPage } from "@/features/companies/CompanyDetailPage";
 import { ProjectCreatePage } from '@/features/projects/ProjectCreatePage';
 import { ProjectsPage } from "@/features/projects/ProjectsPage";
 import { ProjectAreaPicker } from "@/features/projects/ProjectAreaPicker";
+import { KickoffOverviewPage } from "@/features/project-preparation/KickoffOverviewPage";
 import { projectAreaTabs } from "@/features/projects/projectArea";
 import { FieldAgentsPage } from "@/features/field-agents/FieldAgentsPage";
 import { CatalogAssetsPage } from "@/features/catalog-assets/CatalogAssetsPage";
@@ -152,10 +154,15 @@ export const router = createBrowserRouter([
             .map((tab) => ({
               element: <ProtectedRoute permissions={tab.permissions} />,
               children: [
+                // Kick-off: entra pela lista geral de todos os kick-offs (como no sistema
+                // anterior); a escolha do projeto fica em /kickoff/projetos.
                 {
                   path: tab.to.replace("/app/", ""),
-                  element: <ProjectAreaPicker tabId={tab.id} />,
+                  element: tab.id === "kickoff" ? <KickoffOverviewPage /> : <ProjectAreaPicker tabId={tab.id} />,
                 },
+                ...(tab.id === "kickoff"
+                  ? [{ path: "projects/kickoff/projetos", element: <ProjectAreaPicker tabId={tab.id} /> }]
+                  : []),
               ],
             })),
           { element: <ProtectedRoute permissions={['projects:create']} />, children: [{ path: 'projects/new', element: <ProjectCreatePage /> }] },
@@ -173,6 +180,11 @@ export const router = createBrowserRouter([
               {
                 element: <ProtectedRoute permissions={navigationPermissions("/app/finance/expenses")} />,
                 children: [{ path: "expenses/:projectId", element: <ProjectFinancePage /> }],
+              },
+              {
+                // Contrato aberto a partir de um recebível: fica no Financeiro.
+                element: <ProtectedRoute permissions={["receivables:read", "projects:read", "contracts:read"]} />,
+                children: [{ path: "contracts/:projectId", element: <ProjectContractsPage /> }],
               },
               {
                 element: <FinanceLayout />,
@@ -258,6 +270,12 @@ export const router = createBrowserRouter([
                   { path: "pricing", element: <BudgetPricingPage /> },
                   { path: ":budgetId", element: <BudgetDetailPage /> },
                 ],
+              },
+              // Contratos do projeto abertos a partir de um orçamento: ficam no Comercial. A tela
+              // tem cabeçalho próprio, por isso fica fora do BudgetLayout.
+              {
+                element: <ProtectedRoute permissions={["projects:read", "contracts:read"]} />,
+                children: [{ path: "budgets/contracts/:projectId", element: <ProjectContractsPage /> }],
               },
             ],
           },

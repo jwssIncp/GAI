@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import {
   firstFridayAfter,
   greetingAt,
+  nextPaymentDate,
   renderEmail,
   validateEmailTemplate,
   type EmailContext,
@@ -290,5 +291,79 @@ describe('E-mail ao cliente (modelo da organização)', () => {
     );
     expect(normalized).not.toHaveProperty('extra');
     expect(normalized!.footer).toEqual([{ lines: [{ text: 'Att,' }] }]);
+  });
+});
+
+describe('Mensagem ao técnico (mesmo formato do e-mail)', () => {
+  const guidance: EmailTemplate = {
+    subject: 'Mensagem {client}',
+    compact: true,
+    header: [{ lines: [{ text: 'TÉCNICO' }] }],
+    topics: [
+      { title: 'Empresa', inline: true, lines: [{ text: '{client}' }] },
+      {
+        title: 'Pagamento',
+        inline: true,
+        empty: 'a definir',
+        lines: [{ text: '{payment:period}' }],
+      },
+      { title: 'Valor', inline: true, lines: [{ text: 'R$ {daily_rate}' }] },
+    ],
+    footer: [],
+    pending_title: 'ORIENTAÇÕES BÁSICAS',
+    pendings: [
+      { text: 'Fim de semana: R$ {weekend_rate} pela diária.' },
+      { text: 'Sem custo próprio sem autorização da {organization}.' },
+    ],
+  };
+  const finance = {
+    dailyRate: '185.00',
+    weekendRate: '1200.50',
+    paymentDays: [10, 25],
+  };
+
+  it('calcula o próximo dia de pagamento depois do campo', () => {
+    expect(nextPaymentDate('2026-12-05', [10, 25])).toBe('10/12/2026');
+    expect(nextPaymentDate('2026-12-10', [25, 10])).toBe('25/12/2026');
+    expect(nextPaymentDate('2026-12-28', [10, 25])).toBe('10/01/2027');
+  });
+
+  it('usa os Parâmetros financeiros, o fim do campo e tópicos sem linha em branco', () => {
+    const text = renderEmail(
+      validateEmailTemplate(guidance, questions)!,
+      context([a('period', { start: '2026-12-01', end: '2026-12-12' })], {
+        finance,
+      }),
+    ).text;
+    expect(text).toBe(
+      [
+        'TÉCNICO',
+        '',
+        '01- Empresa: CLIENTE ALFA',
+        '02- Pagamento: 25/12/2026',
+        '03- Valor: R$ 185,00',
+        '',
+        'ORIENTAÇÕES BÁSICAS',
+        '',
+        '01- Fim de semana: R$ 1.200,50 pela diária.',
+        '02- Sem custo próprio sem autorização da PRESTADORA EXEMPLO.',
+      ].join('\n'),
+    );
+  });
+
+  it('sem parâmetros, as linhas que dependem deles saem da mensagem', () => {
+    const text = renderEmail(guidance, context([])).text;
+    expect(text).toContain('02- Pagamento: a definir');
+    expect(text).not.toContain('R$');
+    expect(text).toContain('01- Sem custo próprio');
+  });
+
+  it('{payment:} só vale para pergunta de período', () => {
+    expect(() =>
+      validateEmailTemplate(
+        { ...guidance, topics: [{ lines: [{ text: '{payment:count}' }] }] },
+        questions,
+      ),
+    ).toThrow(BadRequestException);
   });
 });

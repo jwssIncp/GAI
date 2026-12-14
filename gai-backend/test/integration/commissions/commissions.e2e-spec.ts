@@ -99,7 +99,8 @@ describe('Comissões e parceiros (e2e, etapa 6)', () => {
           project_id: alfa,
           partner_id: ana,
           percent: '4.00',
-          expected_payment_on: '2026-12-10',
+          // Bem no futuro: o status "pending" não pode depender do dia em que o teste roda.
+          expected_payment_on: '2099-12-10',
         })
         .expect(201)
     ).body.id;

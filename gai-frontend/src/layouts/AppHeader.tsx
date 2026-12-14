@@ -108,7 +108,7 @@ export function AppHeader({ onFullscreen }: { onFullscreen?: () => void }) {
             return (
               <Link
                 key={tab.id}
-                to={tab.id === 'overview' ? navigationHref(tab.to, context) : tab.to}
+                to={tab.id === 'overview' ? navigationHref(tab.to, context) : alert ? `${tab.to}?situacao=open` : tab.to}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
                   'inline-flex min-h-8 shrink-0 items-center whitespace-nowrap rounded-full px-[13px] text-[0.78125rem] font-semibold transition-colors max-md:min-h-10',

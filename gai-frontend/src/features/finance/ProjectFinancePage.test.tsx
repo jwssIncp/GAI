@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthContext, type AuthState } from '@/features/auth/AuthContext';
 import type { ExpenseBoard, ExpenseBoardItem, ReimbursementBatch } from '@/features/expenses/expensesApi';
@@ -134,7 +134,7 @@ function renderPage(user: CurrentUser = admin, path = '/app/projects/20/finance'
         <MemoryRouter initialEntries={[path]}>
           <Routes>
             <Route path="/app/projects/:projectId/finance" element={<ProjectFinancePage />} />
-            <Route path="/app/projects/:projectId/finance/remuneration" element={<p>Remuneração (destino do redirecionamento)</p>} />
+            <Route path="/app/projects/:projectId/finance/remuneration" element={<RedirectTarget label="Remuneração (destino do redirecionamento)" />} />
             <Route path="/app/finance/expenses/:projectId" element={<ProjectFinancePage />} />
             <Route path="/app/finance/remuneration/:projectId" element={<p>Remuneração no Financeiro</p>} />
           </Routes>
@@ -160,6 +160,12 @@ describe('Projeto › Despesas (etapa 4)', () => {
   it('?tab=payments (endereço antigo) redireciona para Remuneração', async () => {
     renderPage(admin, '/app/projects/20/finance?tab=payments');
     expect(await screen.findByText('Remuneração (destino do redirecionamento)')).toBeInTheDocument();
+  });
+
+  it('?tab=payments mantém os demais parâmetros (atalho "Novo pagamento" com new=1)', async () => {
+    renderPage(admin, '/app/projects/20/finance?tab=payments&new=1');
+    expect(await screen.findByText('Remuneração (destino do redirecionamento)')).toBeInTheDocument();
+    expect(screen.getByTestId('redirect-search')).toHaveTextContent('?new=1');
   });
 
   it('aberta pelo Financeiro, ?tab=payments continua no Financeiro', async () => {
@@ -390,3 +396,13 @@ describe('parcelas iguais (mesma regra da API)', () => {
     expect(equalInstallments('0.05', 10, '2026-01-01')).toEqual([]);
   });
 });
+
+function RedirectTarget({ label }: { label: string }) {
+  const location = useLocation();
+  return (
+    <>
+      <p>{label}</p>
+      <p data-testid="redirect-search">{location.search}</p>
+    </>
+  );
+}

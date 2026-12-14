@@ -235,6 +235,17 @@ export const projectsApi = {
       .then((r) => r.data),
   create: (payload: CreateProjectRequest) =>
     api.post<Project>("/projects", payload).then((r) => r.data),
+  /** Cria o projeto e o contrato juntos (dados comerciais do cadastro). */
+  createWithContract: (payload: {
+    project: CreateProjectRequest;
+    contract: Record<string, unknown>;
+  }) =>
+    api
+      .post<{ project: Project; contract_id: number }>(
+        "/projects/with-contract",
+        payload,
+      )
+      .then((r) => r.data),
   get: (id: number) => api.get<Project>(`/projects/${id}`).then((r) => r.data),
   update: (id: number, payload: UpdateProjectRequest) =>
     api.patch<Project>(`/projects/${id}`, payload).then((r) => r.data),

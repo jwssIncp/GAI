@@ -7,6 +7,8 @@ import type {
 } from './preparationTypes';
 import { kindLabels, ORGANIZATION_OPTION } from './preparationTypes';
 import { kickoffEmail } from './referenceEmail';
+import { kickoffGuidance } from './referenceGuidance';
+import { kickoffGroupMessage } from './referenceGroupMessage';
 
 // Perguntas, grupos e opções do kick-off do sistema anterior (kickoff.html).
 // Não importa identidades, respostas, credenciais nem cria semente automática em produção.
@@ -277,5 +279,9 @@ export function referenceTemplate(kind: PreparationKind): TemplatePayload {
     ),
     // E-mail ao cliente (só no kick-off): textos no modelo, revisáveis por organização.
     email: kind === 'kickoff' ? kickoffEmail() : null,
+    // Mensagem ao técnico (WhatsApp), também revisável por organização.
+    guidance: kind === 'kickoff' ? kickoffGuidance() : null,
+    // Mensagem do grupo de WhatsApp (Pendências - Campo, "CRIAR GRUPO WHATSAPP PROJETO").
+    group_message: kind === 'kickoff' ? kickoffGroupMessage() : null,
   };
 }

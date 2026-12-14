@@ -76,6 +76,11 @@ function summaryRows(v: FinanceSettingsValues): Array<[string, Array<[string, st
         ["Despesas não reembolsáveis orçadas", pct(v.budgeted_non_reimbursable_expense_pct)],
         ["Alerta de despesas de inventariantes", pct(v.technician_expense_alert_pct)],
         ["Exigir aprovação de diárias e despesas", v.require_approval ? "Sim" : "Não"],
+        ["Diária de sábado, domingo ou feriado", v.weekend_daily_rate ? brl(v.weekend_daily_rate) : "Não definida"],
+        [
+          "Dias de pagamento dos inventariantes",
+          v.technician_payment_days?.length ? v.technician_payment_days.join(" e ") : "Não definidos",
+        ],
       ],
     ],
     [
@@ -162,11 +167,14 @@ function VersionForm({
   const inherited = neighbour?.values.dre_regime_cutoff_month ?? null;
   const [changingCutoff, setChangingCutoff] = useState(false);
   const [values, setValues] = useState<FinanceSettingsValues>(() => {
-    const v = structuredClone(initial);
+    // Versões anteriores aos parâmetros da mensagem ao técnico: começa com os valores de referência.
+    const v = { weekend_daily_rate: "200.00", technician_payment_days: [10, 25], ...structuredClone(initial) };
     if (inherited) return { ...v, dre_regime_cutoff_month: inherited };
     return validFrom ? { ...v, dre_regime_cutoff_month: validFrom.slice(0, 7) } : v;
   });
   const [cutoffTouched, setCutoffTouched] = useState(false);
+  // Texto livre enquanto digita ("10, 25"); o valor guardado é a lista de dias.
+  const [paymentDaysText, setPaymentDaysText] = useState(() => (values.technician_payment_days ?? []).join(", "));
   const setValidFrom = (date: string) => {
     setValidFromState(date);
     const next = neighbourVersion(overview.versions, date)?.values.dre_regime_cutoff_month;
@@ -415,6 +423,37 @@ function VersionForm({
             <option value="yes">Sim (pendente → aprovado → pago)</option>
             <option value="no">Não</option>
           </select>
+        </FormField>
+        <FormField
+          label="Diária de sábado, domingo ou feriado (R$)"
+          help="Valor da orientação ao inventariante na mensagem ao técnico do kick-off."
+        >
+          <MoneyInput
+            aria-label="Diária de sábado, domingo ou feriado (R$)"
+            value={values.weekend_daily_rate ?? ""}
+            onValueChange={(v) => set("weekend_daily_rate", v)}
+            required
+          />
+        </FormField>
+        <FormField
+          label="Dias de pagamento dos inventariantes"
+          help="Dias do mês, separados por vírgula (ex.: 10, 25). A mensagem ao técnico usa o próximo depois do campo."
+        >
+          <Input
+            aria-label="Dias de pagamento dos inventariantes"
+            value={paymentDaysText}
+            onChange={(event) => {
+              setPaymentDaysText(event.target.value);
+              set(
+                "technician_payment_days",
+                event.target.value
+                  .split(/[^0-9]+/)
+                  .filter(Boolean)
+                  .map(Number)
+                  .slice(0, 6),
+              );
+            }}
+          />
         </FormField>
       </fieldset>
       <fieldset className="grid gap-4 sm:grid-cols-3">

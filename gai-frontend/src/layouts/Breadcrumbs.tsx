@@ -21,6 +21,8 @@ const crumbNames: Record<string, (id: number) => Promise<string | null>> = {
   // Projeto aberto a partir das listas do Financeiro (ex.: /app/finance/remuneration/12).
   remuneration: async (id) => (await projectSource.one!(id, {}))?.label ?? null,
   expenses: async (id) => (await projectSource.one!(id, {}))?.label ?? null,
+  // Contratos do projeto abertos no Comercial (/app/budgets/contracts/12) ou no Financeiro.
+  contracts: async (id) => (await projectSource.one!(id, {}))?.label ?? null,
 };
 
 function useCrumbName(parts: string[]) {

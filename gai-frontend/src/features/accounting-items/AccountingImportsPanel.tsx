@@ -8,6 +8,8 @@ import { ErrorState, LoadingState, EmptyState } from '@/components/base/States';
 import { StatusBadge } from '@/components/base/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { ModalForm } from '@/components/ui/dialog';
+import { usePermissions } from '@/features/auth/usePermissions';
+import { useActionFromUrl } from '@/hooks/useActionFromUrl';
 import { PermissionGate } from '@/features/auth/PermissionGate';
 import { formatDateTime } from '@/utils/format';
 import { validateAccountingImportFile } from './accountingItemSchemas';
@@ -16,6 +18,8 @@ import type { AccountingImportBatch } from '@/types/api';
 
 export function AccountingImportsPanel({ projectId }: { projectId: number }) {
   const [importOpen, setImportOpen] = useState(false);
+  const { hasPermission } = usePermissions();
+  useActionFromUrl('import', () => setImportOpen(true), hasPermission('inventory-accounting-items:import'));
   const [errorsBatch, setErrorsBatch] = useState<AccountingImportBatch | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const imports = useAccountingImports(projectId);
