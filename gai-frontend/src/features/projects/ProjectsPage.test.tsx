@@ -9,6 +9,7 @@ import { AuthContext, type AuthState } from "@/features/auth/AuthContext";
 import type { CurrentUser, Project } from "@/types/api";
 import { ProjectsPage } from "./ProjectsPage";
 import { ProjectCreatePage } from "./ProjectCreatePage";
+import { announceCompanyCreated } from "@/features/companies/companyCreatedChannel";
 
 // Sem pausa entre as teclas: a suíte digita muitos campos e a pausa padrão só deixava os testes lentos.
 let userEvent = baseUserEvent.setup({ delay: null });
@@ -227,7 +228,7 @@ describe("Project registration and management", () => {
     );
     expect(mocks.create).not.toHaveBeenCalled();
   });
-  it("envia planejamento, tipo e código preenchidos em Mais detalhes", async () => {
+  it("envia planejamento e tipo, sem campo de código (gerado pelo sistema)", async () => {
     renderPage();
     await fillGeneral();
     await userEvent.selectOptions(
@@ -240,10 +241,7 @@ describe("Project registration and management", () => {
       "8",
     );
     await openDetails();
-    await userEvent.type(
-      screen.getByLabelText("Código do projeto"),
-      "inv-2026",
-    );
+    expect(screen.queryByLabelText("Código do projeto")).toBeNull();
     await userEvent.type(
       screen.getByLabelText("Observações de planejamento"),
       "Plano de campo",
@@ -254,11 +252,57 @@ describe("Project registration and management", () => {
     await waitFor(() =>
       expect(mocks.create).toHaveBeenCalledWith(
         expect.objectContaining({
-          code: "INV-2026",
           project_type: "inventory_valuation",
           responsible_user_id: 8,
           planning_notes: "Plano de campo",
         }),
+      ),
+    );
+    expect(mocks.create.mock.calls[0][0]).not.toHaveProperty("code");
+  });
+  it("oferece o atalho Nova empresa em nova aba só a quem pode cadastrar empresas", async () => {
+    renderPage();
+    await screen.findByRole("option", { name: "Empresa Alpha" });
+    expect(screen.queryByRole("link", { name: /Nova empresa/ })).toBeNull();
+  });
+  it("seleciona a empresa cadastrada na outra aba pelo atalho", async () => {
+    const withCompanies: CurrentUser = {
+      ...user,
+      permissions: [
+        ...permissions,
+        { key: "companies:create", scope: "ORGANIZATION" as const },
+      ],
+    };
+    renderPage("/app/projects/new", withCompanies);
+    const link = await screen.findByRole("link", { name: /Nova empresa/ });
+    expect(link).toHaveAttribute("href", "/app/companies/new");
+    expect(link).toHaveAttribute("target", "_blank");
+    await screen.findByRole("option", { name: "Empresa Alpha" });
+    mocks.options.mockImplementation(async (_purpose, params) => ({
+      organization_id: 1,
+      items:
+        params.resource === "users"
+          ? [{ id: 8, name: "Responsável Alpha" }]
+          : [
+              { id: 3, name: "Empresa Alpha" },
+              { id: 7, name: "Empresa Nova" },
+            ],
+      page: 1,
+      page_size: 20,
+      total_items: 2,
+      total_pages: 1,
+    }));
+    announceCompanyCreated({ id: 7, name: "Empresa Nova", organization_id: 1 });
+    await waitFor(() =>
+      expect(screen.getByLabelText("Empresa contratante")).toHaveValue("7"),
+    );
+    await userEvent.type(screen.getByLabelText("Nome do projeto"), "Projeto X");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Criar projeto" }),
+    );
+    await waitFor(() =>
+      expect(mocks.create).toHaveBeenCalledWith(
+        expect.objectContaining({ company_id: 7 }),
       ),
     );
   });
@@ -322,10 +366,12 @@ describe("Project registration and management", () => {
   });
   it("abre Mais detalhes no erro de campo sem perder o que foi digitado", async () => {
     mocks.create.mockRejectedValue(
-      new ApiError(409, {
-        code: "PROJECT_CODE_ALREADY_EXISTS",
-        message: "Código em uso",
-        details: [{ field: "code", message: "Informe um código único" }],
+      new ApiError(400, {
+        code: "VALIDATION_ERROR",
+        message: "Dados inválidos",
+        details: [
+          { field: "planning_notes", message: "Revise as observações" },
+        ],
       }),
     );
     renderPage();
@@ -333,7 +379,7 @@ describe("Project registration and management", () => {
     await userEvent.click(
       screen.getByRole("button", { name: "Criar projeto" }),
     );
-    expect(await screen.findByText("Informe um código único")).toBeVisible();
+    expect(await screen.findByText("Revise as observações")).toBeVisible();
     expect(
       screen.getByRole("button", { name: /Mais detalhes/ }),
     ).toHaveAttribute("aria-expanded", "true");

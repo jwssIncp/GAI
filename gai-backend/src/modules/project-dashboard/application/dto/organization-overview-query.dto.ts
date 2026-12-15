@@ -10,48 +10,10 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import { CommercialFilterQueryDto } from '../../../contracts/commercial-filters.dto';
 import { ProjectStatus } from '../../../projects/domain/enums/project-status.enum';
 
-export class OrganizationOverviewQueryDto {
-  @IsOptional()
-  @IsCivilDate()
-  @Matches(/^\d{4}-\d{2}-\d{2}$/)
-  contract_from?: string;
-  @IsOptional()
-  @IsCivilDate()
-  @Matches(/^\d{4}-\d{2}-\d{2}$/)
-  contract_to?: string;
-  @IsOptional()
-  @Matches(/^(draft|active|suspended|completed|cancelled|archived)$/)
-  contract_status?: string;
-  @IsOptional()
-  @IsString()
-  @MaxLength(120)
-  segment?: string;
-  @IsOptional()
-  @Matches(
-    /^(AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)$/,
-  )
-  contract_state?: string;
-  @IsOptional()
-  @Matches(/^(true|false)$/)
-  recurring?: string;
-  @IsOptional()
-  @IsString()
-  @MaxLength(120)
-  service?: string;
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(0)
-  @Max(2147483647)
-  assets_min?: number;
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(0)
-  @Max(2147483647)
-  assets_max?: number;
+export class OrganizationOverviewQueryDto extends CommercialFilterQueryDto {
   @IsOptional()
   @Matches(/^[a-f0-9]{64}$/)
   expected_hash?: string;

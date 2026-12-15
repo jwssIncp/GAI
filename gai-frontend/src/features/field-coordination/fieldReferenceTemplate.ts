@@ -55,18 +55,21 @@ const SECTIONS: Array<[string, string, string[]]> = [
 
 export const fieldReferenceName = "Check list - Campo — referência revisável";
 export const fieldReferenceDescription =
-  "4 seções e 23 sub atividades do check list de campo do sistema anterior.";
+  "4 seções e 23 sub atividades do check list de campo do sistema anterior; as seções 1 e 2 definem o Check list 100%.";
 
 export function fieldReferenceDefinition(): Definition {
   const tasks: TaskDefinition[] = [];
   const groups = SECTIONS.map(([id, title, items], order) => {
+    // Como no sistema anterior, só as seções 1 e 2 contam para o "Check list 100%";
+    // as seções 3 e 4 (coordenação do inventariante e prioridade diária) seguem em uso.
+    const required = order < 2;
     items.forEach((item, index) =>
       tasks.push({
         id: `${id}_${String(index + 1).padStart(2, "0")}`,
         group_id: id,
         title: item,
         order: tasks.length,
-        required: true,
+        required,
         allow_not_applicable: true,
         requires_responsible: false,
         requires_due_date: false,
@@ -75,7 +78,7 @@ export function fieldReferenceDefinition(): Definition {
         requires_issue_resolved: false,
       }),
     );
-    return { id, title, order, required: true };
+    return { id, title, order, required };
   });
   return { groups, tasks };
 }

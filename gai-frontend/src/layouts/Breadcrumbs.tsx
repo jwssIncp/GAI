@@ -79,6 +79,8 @@ const breadcrumbLabels: Record<string, string> = {
   settings: 'Configurações',
   preparation: 'Preparação',
   kickoff: 'Kickoff',
+  field: 'Pendências - Campo',
+  projetos: 'Por projeto',
   'field-coordination': 'Coordenação de campo',
   inventory: 'Inventário',
   sessions: 'Sessões',

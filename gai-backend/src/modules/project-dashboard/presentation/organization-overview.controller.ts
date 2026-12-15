@@ -59,6 +59,12 @@ export class OrganizationOverviewController {
     res.type('text/csv; charset=utf-8').send('\uFEFF' + csv);
   }
 
+  /** Anos, segmentos e UFs dos contratos, para os filtros do Painel Geral. */
+  @Get('filter-options')
+  filterOptions(@Req() req: Request) {
+    return this.overview.filterOptions(this.actor(req));
+  }
+
   @Get('projects')
   projects(@Query() query: OrganizationOverviewQueryDto, @Req() req: Request) {
     return this.overview.projectPage(query, this.actor(req));

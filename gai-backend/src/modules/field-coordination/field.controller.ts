@@ -2,10 +2,12 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Param,
   ParseIntPipe,
   Patch,
   Post,
+  Put,
   Query,
   Req,
   UseGuards,
@@ -19,10 +21,14 @@ import {
   type AuthenticatedUser,
 } from '../auth/presentation/guards/session-auth.guard';
 import { FieldService } from './field.service';
+import { FieldOverviewService } from './field-overview.service';
 import {
   FieldAddTaskDto,
   FieldArchiveTemplateDto,
   FieldCreateDto,
+  FieldEnsureDto,
+  FieldHighlightDto,
+  FieldOverviewQueryDto,
   FieldMessageQuery,
   FieldPageQuery,
   FieldApprovalDto,
@@ -282,5 +288,63 @@ export class FieldController {
     @Req() req: FieldRequest,
   ) {
     return this.service.message(project, id, query, actor(req));
+  }
+}
+/** Lista geral de Pendências - Campo (entrada da aba) e aviso do menu. */
+@ApiTags('Field Coordination')
+@ApiBearerAuth()
+@Controller('field-coordination')
+@UseGuards(SessionAuthGuard, PermissionsGuard)
+export class FieldOverviewController {
+  constructor(private readonly overview: FieldOverviewService) {}
+  @Get()
+  @RequirePermissions(READ)
+  @ApiOperation({
+    summary:
+      'Projetos em operação da organização com a situação do check list de campo, destaque e indicadores',
+  })
+  list(@Query() query: FieldOverviewQueryDto, @Req() req: FieldRequest) {
+    return this.overview.list(query, actor(req));
+  }
+  @Get('open-summary')
+  @RequirePermissions(READ)
+  @ApiOperation({
+    summary:
+      'Quantidade de projetos em operação com check list de campo não 100%',
+  })
+  openSummary(@Req() req: FieldRequest) {
+    return this.overview.openSummary(actor(req));
+  }
+  @Post('ensure')
+  @HttpCode(200)
+  @RequirePermissions(READ, EDIT)
+  @ApiOperation({
+    summary:
+      'Cria o check list de campo automático dos projetos em operação que ainda não têm um (idempotente)',
+  })
+  ensure(@Body() dto: FieldEnsureDto, @Req() req: FieldRequest) {
+    return this.overview.ensure(actor(req), dto.organization_id);
+  }
+}
+/** Destaque amarelo/roxo da linha do projeto na lista geral (equipe toda). */
+@ApiTags('Field Coordination')
+@ApiBearerAuth()
+@Controller('projects/:projectId/field-highlight')
+@UseGuards(SessionAuthGuard, PermissionsGuard)
+export class FieldHighlightController {
+  constructor(private readonly overview: FieldOverviewService) {}
+  @Put()
+  @RequirePermissions(READ, EDIT)
+  @ApiOperation({ summary: 'Define ou tira o destaque do projeto na lista' })
+  set(
+    @Param('projectId', ParseIntPipe) project: number,
+    @Body() dto: FieldHighlightDto,
+    @Req() req: FieldRequest,
+  ) {
+    return this.overview.setHighlight(
+      project,
+      { color: dto.color ?? null, revision: dto.revision },
+      actor(req),
+    );
   }
 }

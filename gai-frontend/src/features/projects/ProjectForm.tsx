@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ChevronDown, Plus, Save, X } from "lucide-react";
+import { ChevronDown, ExternalLink, Plus, Save, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Controller, useForm, type FieldPath } from "react-hook-form";
 import { Link, useBlocker } from "react-router-dom";
@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { usePermissions } from "@/features/auth/usePermissions";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCompanyCreated } from "@/features/companies/companyCreatedChannel";
 import type {
   CreateProjectRequest,
   Project,
@@ -44,7 +46,6 @@ type ProjectFormProps = {
 };
 /** Campos que ficam em "Mais detalhes": abrem sozinhos se tiverem erro ou valor. */
 const detailFields: FieldPath<ProjectFormValues>[] = [
-  "code",
   "description",
   "planning_responsible_user_id",
   "planning_notes",
@@ -76,7 +77,6 @@ export function ProjectForm({
   const [plannerName, setPlannerName] = useState(
     initial?.planning_responsible_user_name ?? "",
   );
-  // O código sempre existe (é gerado), então não abre o bloco sozinho.
   const [moreOpen, setMoreOpen] = useState(
     Boolean(
       initial?.description ||
@@ -100,7 +100,6 @@ export function ProjectForm({
       organization_id: initial ? String(initial.organization_id) : "",
       company_id: initial?.company_id ? String(initial.company_id) : "",
       name: initial?.name ?? "",
-      code: initial?.code ?? "",
       project_type: initial?.project_type ?? "",
       description: initial?.description ?? "",
       start_date: initial?.start_date ?? "",
@@ -117,6 +116,19 @@ export function ProjectForm({
   const organizationId = isPlatformAdmin
     ? toId(form.watch("organization_id"))
     : undefined;
+  const queryClient = useQueryClient();
+  // Empresa cadastrada pelo atalho "Nova empresa" (outra aba): atualiza a lista e
+  // já a deixa selecionada, desde que seja da organização deste cadastro.
+  useCompanyCreated((company) => {
+    if (mode !== "create") return;
+    if (organizationId && company.organization_id !== organizationId) return;
+    void queryClient.invalidateQueries({ queryKey: ["projects", "options"] });
+    form.setValue("company_id", String(company.id), {
+      shouldDirty: true,
+      shouldValidate: true,
+    });
+    setCompanyName(company.name);
+  });
   const disabled = busy || form.formState.isSubmitting;
   const dirty = form.formState.isDirty || withContract;
   const blocker = useBlocker(
@@ -146,7 +158,6 @@ export function ProjectForm({
       try {
         const fields = {
           name: data.name,
-          code: data.code || null,
           project_type: (data.project_type || null) as ProjectType | null,
           description: data.description || null,
           start_date: data.start_date || null,
@@ -268,6 +279,20 @@ export function ProjectForm({
                     disabled={isPlatformAdmin && !organizationId}
                     required
                   />
+                  {hasPermission("companies:create") ? (
+                    <a
+                      href="/app/companies/new"
+                      target="_blank"
+                      // Com opener a nova aba herda a sessão (sessionStorage);
+                      // é uma tela do próprio GAI.
+                      rel="opener"
+                      className="inline-flex w-fit items-center gap-1 text-xs font-medium text-primary underline-offset-2 hover:underline"
+                    >
+                      <Plus size={12} /> Nova empresa
+                      <ExternalLink size={12} aria-hidden />
+                      <span className="sr-only">(abre em nova aba)</span>
+                    </a>
+                  ) : null}
                 </FormField>
               )}
             />
@@ -345,26 +370,10 @@ export function ProjectForm({
 
           <Section
             title="Mais detalhes"
-            hint="Código, descrição e planejamento"
+            hint="Descrição e planejamento"
             open={moreOpen}
             onToggle={() => setMoreOpen((value) => !value)}
           >
-            <FormField
-              label="Código do projeto"
-              optional
-              hint={
-                mode === "create"
-                  ? "Vazio: gerado automaticamente. Único na organização."
-                  : "O código fica reservado mesmo após o arquivamento."
-              }
-              error={form.formState.errors.code?.message}
-            >
-              <Input
-                maxLength={40}
-                autoCapitalize="characters"
-                {...form.register("code")}
-              />
-            </FormField>
             <FormField
               label="Descrição"
               optional

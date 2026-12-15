@@ -14,15 +14,6 @@ const optionalDate = z
   );
 
 const projectFields = {
-  code: z
-    .string()
-    .trim()
-    .toUpperCase()
-    .max(40, "Use até 40 caracteres")
-    .refine(
-      (value) => value === "" || /^[A-Z0-9][A-Z0-9._/-]+$/.test(value),
-      "Use ao menos 2 caracteres: letras, números, ponto, barra, hífen ou sublinhado",
-    ),
   project_type: z
     .string()
     .refine(

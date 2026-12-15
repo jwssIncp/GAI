@@ -714,7 +714,10 @@ export class FieldService {
   ) {
     const execute = async (manager: EntityManager) => {
       const row = await this.instance(projectId, id, actor, manager, true);
-      await this.bump(manager, row, dto.revision);
+      // Check list 100% continua editável (D10): a conclusão é recalculada abaixo e
+      // desmarcar uma obrigatória o reabre. Só o arquivado fica bloqueado.
+      if (row.status === 'archived') conflict('Checklist arquivado');
+      await this.bump(manager, row, dto.revision, approve);
       const task = await manager.findOneBy(FieldTask, {
         id: taskId,
         checklistId: id,
@@ -787,9 +790,10 @@ export class FieldService {
         { before, after: task, revision: row.revision },
         row,
       );
-      return { task, revision: row.revision };
+      await this.settle(manager, row, actor);
+      return { task, revision: row.revision, status: row.status };
     };
-    let result: { task: FieldTask; revision: number };
+    let result: { task: FieldTask; revision: number; status: string };
     if (approve) {
       if (!dto.command_key) invalid('command_key obrigatório para aprovação');
       result = await this.command(
@@ -979,6 +983,52 @@ export class FieldService {
       revision: row.revision,
       blockers,
     };
+  }
+  /**
+   * Conclusão automática (decisão D10, paridade com o Netlify): o check list fica 100% quando
+   * todas as tarefas obrigatórias aplicáveis estão resolvidas e sem impedimento, e volta a
+   * "aberto" quando uma delas deixa de estar. Sem tarefa obrigatória não conclui sozinho.
+   */
+  private async settle(
+    manager: EntityManager,
+    row: FieldChecklist,
+    actor: Actor,
+  ) {
+    if (row.status === 'archived') return;
+    const required = await this.taskQuery(row, manager)
+      .andWhere('task.required=:required AND task.applicable=:applies', {
+        required: true,
+        applies: true,
+      })
+      .getCount();
+    const { blockers } = await this.blockers(
+      row.projectId,
+      row.id,
+      actor,
+      manager,
+    );
+    const complete = required > 0 && blockers.length === 0;
+    if (complete === (row.status === 'completed')) return;
+    row.status = complete ? 'completed' : 'open';
+    row.completedAt = complete ? new Date() : null;
+    row.completedById = complete ? actor.id : null;
+    await manager.update(
+      FieldChecklist,
+      { id: row.id },
+      {
+        status: row.status,
+        completedAt: row.completedAt,
+        completedById: row.completedById,
+      },
+    );
+    await this.audit(
+      manager,
+      actor,
+      row.organizationId,
+      complete ? 'CHECKLIST_COMPLETE' : 'CHECKLIST_REOPEN',
+      { automatic: true, revision: row.revision },
+      row,
+    );
   }
   async transition(
     projectId: number,

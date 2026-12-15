@@ -248,59 +248,49 @@ describe('Field coordination real HTTP persistence, scope and concurrency', () =
         })
       ).status,
     ).toBe(201);
-    const dto = {
-      revision: 3,
-      action: 'complete',
-      command_key: 'complete-' + row.id,
-    };
+    // A aprovação resolve a última obrigatória: o check list fica 100% sozinho (D10).
     const approvalReplay = await post(
       base() + `/${row.id}/tasks/${task.id}/approve`,
       { revision: 2, command_key: 'approve-task-' + row.id },
     );
     expect(approvalReplay.status).toBe(201);
-    expect(approvalReplay.body.revision).toBe(3);
-    const completed = await post(base() + `/${row.id}/transition`, dto);
-    expect(completed.status).toBe(201);
-    expect(completed.body.status).toBe('completed');
+    expect(approvalReplay.body).toMatchObject({
+      revision: 3,
+      status: 'completed',
+    });
+    expect(
+      (await get(base() + `/${row.id}`)).body as { status: string },
+    ).toMatchObject({ status: 'completed' });
     // O painel traz o nome de quem concluiu.
     expect(
       (await get(base() + `/${row.id}/dashboard`)).body.checklist
         .completedByName,
     ).toEqual(expect.any(String));
     expect(
-      (await post(base() + `/${row.id}/transition`, dto)).body.revision,
-    ).toBe(4);
-    expect(
-      (await save(row.id, task.id, 4, { state: 'pending', reason: 'revisão' }))
-        .status,
+      (
+        await post(base() + `/${row.id}/transition`, {
+          revision: 3,
+          action: 'complete',
+          command_key: 'complete-' + row.id,
+        })
+      ).status,
     ).toBe(409);
     expect(
       (
         await post(base() + `/${row.id}/transition`, {
-          revision: 4,
+          revision: 3,
           action: 'reopen',
           command_key: 'reopen-no-reason',
         })
       ).status,
     ).toBe(400);
-    expect(
-      (
-        await post(base() + `/${row.id}/transition`, {
-          revision: 4,
-          action: 'reopen',
-          command_key: 'reopen-' + row.id,
-          reason: 'Nova conferência',
-        })
-      ).body.status,
-    ).toBe('open');
-    expect(
-      (
-        await save(row.id, task.id, 5, {
-          state: 'in_progress',
-          reason: 'Ajustar evidências',
-        })
-      ).status,
-    ).toBe(200);
+    // Desmarcar a obrigatória reabre o check list sozinho.
+    const reopened = await save(row.id, task.id, 3, {
+      state: 'in_progress',
+      reason: 'Ajustar evidências',
+    });
+    expect(reopened.status).toBe(200);
+    expect(reopened.body).toMatchObject({ revision: 4, status: 'open' });
     task = await taskOf(row.id);
     expect(task.approvedById).toBeNull();
     expect(task.completedAt).toBeNull();

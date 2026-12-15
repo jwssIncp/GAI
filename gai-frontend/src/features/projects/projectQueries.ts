@@ -1,3 +1,4 @@
+import type { CommercialFilterKey } from "./painelFilters";
 import {
   useMutation,
   useQuery,
@@ -21,7 +22,7 @@ export type ProjectListParams = PageParams & {
   project_type?: ProjectType;
   sort_by?: "name" | "code" | "start_date" | "end_date" | "created_at";
   sort_order?: "ASC" | "DESC";
-};
+} & Partial<Record<CommercialFilterKey, string>>;
 
 export const projectKeys = {
   all: ["projects"] as const,

@@ -1,3 +1,4 @@
+import type { CommercialFilterQueryDto } from '../../../contracts/commercial-filters.dto';
 import { ProjectType } from '../enums/project-type.enum';
 import { Project } from '../entities/project';
 import { ProjectAuditOperation } from '../enums/project-audit-operation.enum';
@@ -15,6 +16,8 @@ export interface ListProjectsParams {
   projectType?: ProjectType;
   sortBy?: 'name' | 'code' | 'start_date' | 'end_date' | 'created_at';
   sortOrder?: 'ASC' | 'DESC';
+  /** Filtros pelo contrato do projeto (já autorizados pelo caso de uso). */
+  commercial?: CommercialFilterQueryDto;
 }
 
 export interface ProjectAuditEntry {

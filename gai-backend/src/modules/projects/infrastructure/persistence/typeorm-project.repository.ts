@@ -1,4 +1,8 @@
 import { ConflictException, Injectable } from '@nestjs/common';
+import {
+  applyCommercialFilters,
+  hasCommercialFilters,
+} from '../../../contracts/commercial-filters';
 import { InjectRepository } from '@nestjs/typeorm';
 import {
   EntityManager,
@@ -103,6 +107,22 @@ export class TypeOrmProjectRepository implements ProjectRepository {
       qb.andWhere(
         '(LOWER(project.name) LIKE :term OR LOWER(project.code) LIKE :term OR LOWER(project.description) LIKE :term)',
         { term: `%${params.search.toLowerCase()}%` },
+      );
+    }
+
+    if (params.commercial && hasCommercialFilters(params.commercial)) {
+      // EXISTS no contrato do projeto: um projeto conta uma vez só.
+      const contracts = this.projectRepo.manager
+        .createQueryBuilder()
+        .select('1')
+        .from('project_contracts', 'cf')
+        .where(
+          'cf.project_id = project.id AND cf.organization_id = project.organization_id',
+        );
+      applyCommercialFilters(contracts, 'cf', params.commercial);
+      qb.andWhere(
+        `EXISTS (${contracts.getQuery()})`,
+        contracts.getParameters(),
       );
     }
 

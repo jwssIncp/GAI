@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/toast-context';
+import { announceCompanyCreated } from './companyCreatedChannel';
 import { useAuth } from '@/features/auth/AuthContext';
 import { usePermissions } from '@/features/auth/usePermissions';
 import { isValidPhone, maskPhone, normalizePhone } from '@/features/field-agents/brazilianContact';
@@ -146,6 +147,7 @@ function CompanyEditor({ company }: { company?: Company }) {
       const result = await mutation.mutateAsync(payload as CreateCompanyRequest);
       saved.current = true;
       client.setQueryData(['companies', 'detail', result.id], result);
+      if (!company) announceCompanyCreated({ id: result.id, name: result.name, organization_id: result.organization_id });
       await client.invalidateQueries({ queryKey: ['companies'] });
       toast({ title: company ? 'Empresa atualizada' : 'Empresa cadastrada', tone: 'success' });
       navigate(`/app/companies/${result.id}${location.search}`, { replace: true });

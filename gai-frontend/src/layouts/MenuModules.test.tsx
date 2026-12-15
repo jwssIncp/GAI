@@ -6,6 +6,7 @@ import { AuthContext, type AuthState } from "@/features/auth/AuthContext";
 import { navigation } from "@/constants/navigation";
 import { AppHeader } from "./AppHeader";
 import { preparationApi } from "@/features/project-preparation/preparationQueries";
+import { fieldOverviewApi } from "@/features/field-coordination/fieldOverview";
 import type { CurrentUser, SystemRoleKey } from "@/types/api";
 
 function user(options: { roles?: SystemRoleKey[]; permissions?: string[]; organization?: number | null }): CurrentUser {
@@ -35,6 +36,7 @@ function user(options: { roles?: SystemRoleKey[]; permissions?: string[]; organi
 function renderMenu(current: CurrentUser) {
   // Alerta ⚠ da sub-aba Kick-off: sem requisição real.
   vi.spyOn(preparationApi, "openSummary").mockResolvedValue({ open: 0 });
+  vi.spyOn(fieldOverviewApi, "openSummary").mockResolvedValue({ open: 0 });
   render(
     <AuthContext.Provider value={{ user: current } as AuthState}>
       <MemoryRouter initialEntries={["/app/projects"]}>

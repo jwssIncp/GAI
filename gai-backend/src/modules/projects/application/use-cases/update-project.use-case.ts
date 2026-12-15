@@ -72,7 +72,6 @@ export class UpdateProjectUseCase {
     try {
       changes = project.updateFields({
         name: dto.name?.trim(),
-        code: dto.code,
         projectType: dto.project_type,
         responsibleUserId: dto.responsible_user_id,
         planningResponsibleUserId: dto.planning_responsible_user_id,

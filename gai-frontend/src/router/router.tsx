@@ -57,6 +57,7 @@ import { CompanyDetailPage } from "@/features/companies/CompanyDetailPage";
 import { ProjectCreatePage } from '@/features/projects/ProjectCreatePage';
 import { ProjectsPage } from "@/features/projects/ProjectsPage";
 import { ProjectAreaPicker } from "@/features/projects/ProjectAreaPicker";
+import { FieldOverviewPage } from "@/features/field-coordination/FieldOverviewPage";
 import { KickoffOverviewPage } from "@/features/project-preparation/KickoffOverviewPage";
 import { projectAreaTabs } from "@/features/projects/projectArea";
 import { FieldAgentsPage } from "@/features/field-agents/FieldAgentsPage";
@@ -154,14 +155,21 @@ export const router = createBrowserRouter([
             .map((tab) => ({
               element: <ProtectedRoute permissions={tab.permissions} />,
               children: [
-                // Kick-off: entra pela lista geral de todos os kick-offs (como no sistema
-                // anterior); a escolha do projeto fica em /kickoff/projetos.
+                // Kick-off e Pendências - Campo: entram pela lista geral (como no sistema
+                // anterior); a escolha do projeto fica em /<aba>/projetos.
                 {
                   path: tab.to.replace("/app/", ""),
-                  element: tab.id === "kickoff" ? <KickoffOverviewPage /> : <ProjectAreaPicker tabId={tab.id} />,
+                  element:
+                    tab.id === "kickoff" ? (
+                      <KickoffOverviewPage />
+                    ) : tab.id === "field" ? (
+                      <FieldOverviewPage />
+                    ) : (
+                      <ProjectAreaPicker tabId={tab.id} />
+                    ),
                 },
-                ...(tab.id === "kickoff"
-                  ? [{ path: "projects/kickoff/projetos", element: <ProjectAreaPicker tabId={tab.id} /> }]
+                ...(tab.id === "kickoff" || tab.id === "field"
+                  ? [{ path: `${tab.to.replace("/app/", "")}/projetos`, element: <ProjectAreaPicker tabId={tab.id} /> }]
                   : []),
               ],
             })),

@@ -60,7 +60,6 @@ describe('Projeto criado junto com o contrato (e2e)', () => {
         body(
           {},
           {
-            code: 'SINT-RAPIDO-1',
             start_date: '2026-12-15',
             end_date: '2027-03-31',
           },
@@ -70,8 +69,8 @@ describe('Projeto criado junto com o contrato (e2e)', () => {
       project: { id: number; code: string; status: string };
       contract_id: number;
     };
+    expect(res.project.code).toMatch(/^PRJ-[A-F0-9]{12}$/);
     expect(res.project).toMatchObject({
-      code: 'SINT-RAPIDO-1',
       status: 'draft',
     });
     const contract = await ds
@@ -80,7 +79,7 @@ describe('Projeto criado junto com o contrato (e2e)', () => {
     expect(contract).toMatchObject({
       projectId: res.project.id,
       companyId: 1,
-      number: 'SINT-RAPIDO-1',
+      number: res.project.code,
     });
     expect(contract.data).toMatchObject({
       status: 'active',

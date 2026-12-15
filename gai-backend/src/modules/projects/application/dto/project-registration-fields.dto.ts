@@ -5,30 +5,14 @@ import {
   IsInt,
   IsOptional,
   IsString,
-  Matches,
   MaxLength,
   Min,
-  MinLength,
 } from 'class-validator';
 import { ProjectType } from '../../domain/enums/project-type.enum';
 
 export class ProjectRegistrationFieldsDto {
-  @ApiPropertyOptional({
-    minLength: 2,
-    maxLength: 40,
-    nullable: true,
-    description: 'Unique within organization; generated when omitted on create',
-  })
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.trim().toUpperCase() || null : value,
-  )
-  @IsOptional()
-  @IsString()
-  @MinLength(2)
-  @MaxLength(40)
-  @Matches(/^[A-Z0-9][A-Z0-9._/-]+$/)
-  code?: string | null;
-
+  // O código do projeto é sempre gerado pelo sistema (único por organização) e não
+  // é aceito na criação nem na edição.
   @ApiPropertyOptional({ enum: ProjectType, nullable: true })
   @IsOptional()
   @IsEnum(ProjectType)
