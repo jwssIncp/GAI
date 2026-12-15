@@ -83,7 +83,7 @@ export class CreateProjectUseCase {
         organizationId,
         companyId: dto.company_id,
         name: dto.name.trim(),
-        code: dto.code ?? `PRJ-${randomBytes(6).toString('hex').toUpperCase()}`,
+        code: `PRJ-${randomBytes(6).toString('hex').toUpperCase()}`,
         projectType: dto.project_type ?? null,
         responsibleUserId: dto.responsible_user_id ?? null,
         planningResponsibleUserId: dto.planning_responsible_user_id ?? null,

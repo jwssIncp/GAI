@@ -32,17 +32,15 @@ describe('Project registration security and validation', () => {
     expect(scope.resolveOrganizationFilter(platform)).toBeUndefined();
     expect(() => scope.resolveOrganizationFilter(actor, 8)).toThrow();
   });
-  it('normalizes code/text and permits omitted organization in a create DTO', () => {
+  it('normalizes text and permits omitted organization in a create DTO', () => {
     const dto = plainToInstance(CreateProjectDto, {
       company_id: 1,
       name: '  Inventário  ',
-      code: ' inv-2026 ',
       planning_notes: '  Plano  ',
     });
     expect(validateSync(dto)).toEqual([]);
     expect(dto).toMatchObject({
       name: 'Inventário',
-      code: 'INV-2026',
       planning_notes: 'Plano',
     });
   });
@@ -53,9 +51,6 @@ describe('Project registration security and validation', () => {
     { description: 'X'.repeat(5001) },
     { company_id: 0 },
     { company_id: 'x' },
-    { code: 'a b' },
-    { code: 'A' },
-    { code: 'A'.repeat(41) },
     { project_type: 'unknown' },
     { responsible_user_id: 0 },
     { planning_responsible_user_id: 1.5 },

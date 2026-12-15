@@ -243,7 +243,6 @@ export type ProjectType =
   | "regularization"
   | "other";
 export type ProjectRegistrationFields = {
-  code?: string | null;
   project_type?: ProjectType | null;
   responsible_user_id?: number | null;
   planning_responsible_user_id?: number | null;
@@ -283,6 +282,8 @@ export type ProjectContractSummary = {
 export type Project = ProjectRegistrationFields & {
   /** Ausente quando o perfil não lê contratos; nulo quando o projeto não tem contrato. */
   contract?: ProjectContractSummary | null;
+  /** Gerado pelo sistema na criação; não é informado nem editado. */
+  code?: string | null;
   company_name?: string | null;
   responsible_user_name?: string | null;
   planning_responsible_user_name?: string | null;

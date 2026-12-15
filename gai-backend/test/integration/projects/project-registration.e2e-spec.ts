@@ -106,7 +106,6 @@ describe('Project registration (isolated API and database)', () => {
 
   it('derives the tenant, saves new fields and writes a complete creation audit atomically', async () => {
     const response = await create({
-      code: ' inv-2026 ',
       project_type: 'inventory_valuation',
       description: 'Descrição',
       start_date: '2026-11-03',
@@ -120,7 +119,7 @@ describe('Project registration (isolated API and database)', () => {
     const result = response.body as Result;
     expect(result).toMatchObject({
       organization_id: 1,
-      code: 'INV-2026',
+      code: expect.stringMatching(/^PRJ-[A-F0-9]{12}$/),
       status: 'draft',
       planning_notes: 'Plano de execução',
     });
@@ -134,7 +133,7 @@ describe('Project registration (isolated API and database)', () => {
     expect(audit.changes).toMatchObject({
       project_id: { before: null, after: result.id },
       description: { before: null, after: 'Descrição' },
-      code: { before: null, after: 'INV-2026' },
+      code: { before: null, after: result.code },
       responsible_user_id: { before: null, after: localUser.id },
       settings: { before: null, after: { allow_images: true } },
       metadata: { before: null, after: { source: 'api' } },
@@ -207,39 +206,35 @@ describe('Project registration (isolated API and database)', () => {
     { unexpected: true },
     { status: 'active' },
     { unit_ids: [1] },
+    { code: 'INV-2026' },
   ])('rejects invalid/adulterated creation payload %#', async (fields) => {
     const response = await create(fields);
     expect([400, 422]).toContain(response.status);
   });
-  it('permits equal names and enforces code uniqueness under concurrent requests', async () => {
-    const requests = [
-      () => create({ code: 'SAME-CODE', name: 'Nome repetido' }),
-      () => create({ code: 'same-code', name: 'Nome repetido' }),
-    ];
-    // SQLite shares one connection; real concurrent transactions are verified on MySQL.
-    const responses =
-      db.options.type === 'mysql'
-        ? await Promise.all(requests.map((run) => run()))
-        : [await requests[0](), await requests[1]()];
-    expect(responses.map((response) => response.status).sort()).toEqual([
-      201, 409,
-    ]);
-    const again = await create({ name: 'Nome repetido' }).expect(201);
-    expect((again.body as Result).code).toMatch(/^PRJ-[A-F0-9]{12}$/);
+  it('permits equal names and always generates a unique code', async () => {
+    const first = await create({ name: 'Nome repetido' }).expect(201);
+    const second = await create({ name: 'Nome repetido' }).expect(201);
+    const codes = [first, second].map(
+      (response) => (response.body as Result).code,
+    );
+    for (const code of codes) expect(code).toMatch(/^PRJ-[A-F0-9]{12}$/);
+    expect(codes[0]).not.toBe(codes[1]);
     const other = await create(
-      {
-        organization_id: otherOrg.id,
-        company_id: otherCompany.id,
-        code: 'SAME-CODE',
-      },
+      { organization_id: otherOrg.id, company_id: otherCompany.id },
       platform,
     ).expect(201);
     expect((other.body as Result).organization_id).toBe(otherOrg.id);
   });
-  it('keeps soft-deleted codes reserved', async () => {
-    const created = await create({ code: 'RESERVED' }).expect(201);
-    await projects.softDelete((created.body as Result).id);
-    await create({ code: 'RESERVED' }).expect(409);
+  it('does not let the code be changed on edit', async () => {
+    const created = (await create().expect(201)).body as Result;
+    await api()
+      .patch(`/api/v1/projects/${created.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ code: 'NOVO-CODIGO' })
+      .expect(400);
+    expect((await projects.findOneByOrFail({ id: created.id })).code).toBe(
+      created.code,
+    );
   });
   it('rolls back project insertion if audit insertion fails', async () => {
     const before = await projects.count();
@@ -255,15 +250,15 @@ describe('Project registration (isolated API and database)', () => {
         return original.apply(this, args);
       } as typeof original);
     try {
-      await create({ code: 'AUDIT-FAILURE' }).expect(500);
+      await create({ name: 'AUDIT-FAILURE' }).expect(500);
     } finally {
       spy.mockRestore();
     }
     expect(await projects.count()).toBe(before);
-    expect(await projects.findOneBy({ code: 'AUDIT-FAILURE' })).toBeNull();
+    expect(await projects.findOneBy({ name: 'AUDIT-FAILURE' })).toBeNull();
   });
   it('audits new editable fields and rejects immutable/cross-tenant edits', async () => {
-    const response = await create({ code: 'EDIT-TEST' }).expect(201),
+    const response = await create().expect(201),
       id = (response.body as Result).id;
     await api()
       .patch(`/api/v1/projects/${id}`)
@@ -298,7 +293,7 @@ describe('Project registration (isolated API and database)', () => {
       .expect(409);
   });
   it('rejects an outdated editor without overwriting a more recent update', async () => {
-    const response = await create({ code: 'STALE-EDITOR' }).expect(201);
+    const response = await create().expect(201);
     const body = response.body as Result & { updated_at: string };
     await api()
       .patch(`/api/v1/projects/${body.id}`)
@@ -321,13 +316,12 @@ describe('Project registration (isolated API and database)', () => {
     );
   });
   it('isolates lists, detail, history, summaries and unit associations', async () => {
-    const ownResponse = await create({ code: 'OWN-SCOPE' }).expect(201),
+    const ownResponse = await create().expect(201),
       ownId = (ownResponse.body as Result).id;
     const otherResponse = await create(
         {
           organization_id: otherOrg.id,
           company_id: otherCompany.id,
-          code: 'OTHER-SCOPE',
         },
         platform,
       ).expect(201),
@@ -446,12 +440,11 @@ describe('Project registration (isolated API and database)', () => {
     ).expect(403);
   });
   it('searches code, filters type and computes real filtered totals', async () => {
-    await create({ code: 'FILTER-ONLY', project_type: 'valuation' }).expect(
-      201,
-    );
+    const filtered = (await create({ project_type: 'valuation' }).expect(201))
+      .body as Result;
     const response = await api()
       .get(
-        '/api/v1/projects?search=FILTER-ONLY&project_type=valuation&sort_by=code&sort_order=ASC',
+        `/api/v1/projects?search=${filtered.code}&project_type=valuation&sort_by=code&sort_order=ASC`,
       )
       .set('Authorization', `Bearer ${token}`)
       .expect(200);
