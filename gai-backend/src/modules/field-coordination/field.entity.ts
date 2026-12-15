@@ -176,7 +176,24 @@ export class FieldCommand extends OrganizationRow {
   @Column({ length: 64 }) fingerprint!: string;
   @Column({ type: 'json', nullable: true }) result!: object | null;
 }
+export type FieldHighlightColor = 'yellow' | 'purple';
+/** Destaque da linha do projeto na lista geral de Pendências - Campo (equipe toda). */
+@Entity('field_project_highlights')
+@Index('uq_field_project_highlight', ['organizationId', 'projectId'], {
+  unique: true,
+})
+export class FieldProjectHighlight extends OrganizationRow {
+  @Column({ name: 'project_id', ...FOREIGN_KEY_COLUMN }) projectId!: number;
+  @Column({ type: 'varchar', length: 10, nullable: true })
+  color!: FieldHighlightColor | null;
+  @Column({ type: 'int', default: 1 }) revision!: number;
+  @Column({ name: 'updated_by_id', ...FOREIGN_KEY_COLUMN })
+  updatedById!: number;
+  @UpdateDateColumn({ name: 'updated_at', type: 'datetime', precision: 3 })
+  updatedAt!: Date;
+}
 export const FIELD_ENTITIES = [
+  FieldProjectHighlight,
   FieldTemplate,
   FieldTemplateVersion,
   FieldChecklist,

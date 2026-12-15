@@ -1,4 +1,4 @@
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsBoolean,
   IsIn,
@@ -134,4 +134,41 @@ export class FieldMessageQuery {
 export class FieldArchiveTemplateDto {
   @IsInt() @Min(1) expected_version!: number;
   @IsBoolean() archived!: boolean;
+}
+export class FieldOverviewQueryDto extends FieldPageQuery {
+  @ApiPropertyOptional({
+    description: 'Só projetos com check list ainda não 100%',
+  })
+  @IsOptional()
+  @Transform(
+    ({ value }: { value: unknown }) =>
+      value === true || value === 'true' || value === '1',
+  )
+  @IsBoolean()
+  pending_only?: boolean;
+  @ApiPropertyOptional({ description: 'Somente administrador da plataforma' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  organization_id?: number;
+}
+export class FieldEnsureDto {
+  @ApiPropertyOptional({ description: 'Somente administrador da plataforma' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  organization_id?: number;
+}
+export class FieldHighlightDto {
+  @ApiProperty({ enum: ['yellow', 'purple'], nullable: true })
+  @IsOptional()
+  @IsIn(['yellow', 'purple'])
+  color!: 'yellow' | 'purple' | null;
+  @ApiProperty({
+    description: 'Revisão atual do destaque (0 se nunca gravado)',
+  })
+  @IsInt()
+  @Min(0)
+  revision!: number;
 }

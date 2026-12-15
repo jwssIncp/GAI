@@ -4,14 +4,25 @@ import { AuthModule } from '../auth/auth.module';
 import { ProjectsModule } from '../projects/projects.module';
 import { FIELD_ENTITIES } from './field.entity';
 import { FieldService } from './field.service';
-import { FieldController, FieldTemplatesController } from './field.controller';
+import { FieldOverviewService } from './field-overview.service';
+import {
+  FieldController,
+  FieldHighlightController,
+  FieldOverviewController,
+  FieldTemplatesController,
+} from './field.controller';
 @Module({
   imports: [
     AuthModule,
     ProjectsModule,
     TypeOrmModule.forFeature(FIELD_ENTITIES),
   ],
-  controllers: [FieldController, FieldTemplatesController],
-  providers: [FieldService],
+  controllers: [
+    FieldOverviewController,
+    FieldHighlightController,
+    FieldController,
+    FieldTemplatesController,
+  ],
+  providers: [FieldService, FieldOverviewService],
 })
 export class FieldCoordinationModule {}

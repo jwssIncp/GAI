@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { AuthContext, type AuthState } from "@/features/auth/AuthContext";
 import { AppHeader } from "@/layouts/AppHeader";
 import { preparationApi } from "@/features/project-preparation/preparationQueries";
+import { fieldOverviewApi } from "@/features/field-coordination/fieldOverview";
 import type { CurrentUser } from "@/types/api";
 
 function renderMenu(keys: string[]) {
@@ -62,9 +63,20 @@ describe("Project navigation with specific permissions", () => {
   });
   it("marks the Kick-off sub-tab with ⚠ while there are open kick-offs", async () => {
     vi.spyOn(preparationApi, "openSummary").mockResolvedValue({ open: 2 });
+    vi.spyOn(fieldOverviewApi, "openSummary").mockResolvedValue({ open: 0 });
     renderMenu(["projects:read", "project-preparation:read"]);
     const tab = await screen.findByTitle("2 kick-off(s) não concluído(s)");
     expect(tab).toHaveTextContent("Kick-off⚠");
+  });
+  it("marca Pendências - Campo com ⚠ quando há check list de campo não 100%", async () => {
+    vi.spyOn(preparationApi, "openSummary").mockResolvedValue({ open: 0 });
+    vi.spyOn(fieldOverviewApi, "openSummary").mockResolvedValue({ open: 3 });
+    renderMenu(["projects:read", "field-coordination:read"]);
+    const tab = await screen.findByTitle(
+      "3 projeto(s) com check list de campo não 100%",
+    );
+    expect(tab).toHaveTextContent("Pendências - Campo⚠");
+    expect(tab).toHaveAttribute("href", "/app/projects/field");
   });
   it("shows no alert when every kick-off is concluded", async () => {
     const summary = vi.spyOn(preparationApi, "openSummary").mockResolvedValue({ open: 0 });

@@ -1,4 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  type QueryClient,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { fieldOverviewKeys } from "./fieldOverview";
 import { useState } from "react";
 import { useParams } from "react-router-dom";
 import { pendingIssuesApi } from "@/api/endpoints";
@@ -43,6 +49,13 @@ import {
   type Priority,
 } from "./fieldApi";
 
+/** Check list do projeto, lista geral e aviso do menu (a conclusão muda os três). */
+function invalidateField(client: QueryClient, project: number) {
+  return Promise.all([
+    client.invalidateQueries({ queryKey: fieldKeys.all(project) }),
+    client.invalidateQueries({ queryKey: fieldOverviewKeys.all }),
+  ]);
+}
 function useChange(
   project: number,
   operation: () => Promise<unknown>,
@@ -52,7 +65,7 @@ function useChange(
   return useMutation({
     mutationFn: operation,
     onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: fieldKeys.all(project) });
+      await invalidateField(client, project);
       onSuccess?.();
     },
   });
@@ -252,7 +265,7 @@ function CreateChecklist({
         command_key: key,
       }),
     onSuccess: async (row) => {
-      await client.invalidateQueries({ queryKey: fieldKeys.all(project) });
+      await invalidateField(client, project);
       onCreated(row.id);
     },
   });
@@ -390,10 +403,13 @@ function FieldWorkspace({
       }),
   });
   const row = dashboard.data?.checklist,
+    // Check list 100% continua editável: a conclusão é recalculada no servidor e
+    // desmarcar uma obrigatória o reabre. Só o arquivado fica para consulta.
     canEdit =
       permissions.hasPermission("field-coordination:edit") &&
       mutable &&
-      row?.status === "open",
+      !!row &&
+      row.status !== "archived",
     canCoordinate =
       permissions.hasPermission("field-coordination:coordinate") && mutable;
   const approve = useChange(
@@ -521,7 +537,7 @@ function FieldWorkspace({
         </p>
       ) : null}
       <div className="flex flex-wrap gap-2">
-        {canEdit ? (
+        {canEdit && row.status === "open" ? (
           <Button onClick={() => setAdd(true)}>Nova tarefa</Button>
         ) : null}
         <Button variant="secondary" onClick={() => setHistory(true)}>
@@ -548,7 +564,7 @@ function FieldWorkspace({
             </Button>
           </>
         ) : null}
-        {canCoordinate && row.status === "open" ? (
+        {canCoordinate && row.status !== "archived" ? (
           <Button variant="secondary" onClick={() => setClearing(true)}>
             Limpar marcações
           </Button>
@@ -1594,7 +1610,7 @@ function ChecklistSections({
           : { revision: all.data!.revision, state: "completed" },
       ),
     onSettled: () =>
-      client.invalidateQueries({ queryKey: fieldKeys.all(project) }),
+      invalidateField(client, project),
   });
   if (all.isLoading) return <LoadingState label="Carregando sub atividades" />;
   if (all.isError)
@@ -1645,7 +1661,9 @@ function ChecklistSections({
                     toggle.isPending ||
                     !task.applicable ||
                     task.state === "not_applicable" ||
-                    (done ? !canCoordinate || row.status !== "open" : !canEdit);
+                    (done
+                      ? !canCoordinate || row.status === "archived"
+                      : !canEdit);
                   return (
                     <li
                       key={task.id}
@@ -1802,7 +1820,7 @@ function ClearMarksDialog({
       }
     },
     onSettled: () =>
-      client.invalidateQueries({ queryKey: fieldKeys.all(project) }),
+      invalidateField(client, project),
     onSuccess: onClose,
   });
   return (
