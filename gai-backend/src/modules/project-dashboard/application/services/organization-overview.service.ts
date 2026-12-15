@@ -120,18 +120,65 @@ export class OrganizationOverviewService {
     return query;
   }
 
+  /**
+   * Opções dos filtros do Painel Geral a partir dos contratos dos projetos da organização:
+   * anos da data do contrato, segmentos e UFs (como as listas do sistema anterior).
+   */
+  async filterOptions(actor: ProjectActorContext) {
+    await this.requireCommercial(actor);
+    const projects = this.query({}, actor).select('p.id');
+    const field = (key: string) =>
+      `JSON_UNQUOTE(JSON_EXTRACT(c.data, '$.${key}'))`;
+    const distinct = (expression: string) =>
+      this.projects.manager
+        .createQueryBuilder()
+        .select(`DISTINCT ${expression}`, 'value')
+        .from('project_contracts', 'c')
+        .where('c.organization_id = :organization', {
+          organization: actor.organizationId,
+        })
+        .andWhere(
+          `c.project_id IN (${projects.getQuery()})`,
+          projects.getParameters(),
+        )
+        .andWhere(`${expression} IS NOT NULL`)
+        .getRawMany<{ value: string | number | null }>()
+        .then((rows) =>
+          rows
+            .map((row) => String(row.value ?? '').trim())
+            .filter((value) => value && value !== 'null'),
+        );
+    const date = field('contracted_on');
+    const [years, segments, states] = await Promise.all([
+      distinct(`SUBSTRING(${date}, 1, 4)`),
+      distinct(field('segment')),
+      distinct(field('company_state')),
+    ]);
+    return {
+      years: years
+        .filter((year) => /^\d{4}$/.test(year))
+        .map(Number)
+        .sort((a, b) => b - a),
+      segments: segments.sort((a, b) => a.localeCompare(b, 'pt-BR')),
+      states: states.filter((uf) => UFS.includes(uf)).sort(),
+    };
+  }
+
   private async authorizeFilters(
     filters: OrganizationOverviewQueryDto,
     actor: ProjectActorContext,
   ) {
+    if (hasCommercialFilters(filters)) await this.requireCommercial(actor);
+  }
+
+  private async requireCommercial(actor: ProjectActorContext) {
     if (
-      hasCommercialFilters(filters) &&
-      (!this.permissions ||
-        !(await hasAllPermissions(
-          actor,
-          ['commercial-indicators:read'],
-          this.permissions,
-        )))
+      !this.permissions ||
+      !(await hasAllPermissions(
+        actor,
+        ['commercial-indicators:read'],
+        this.permissions,
+      ))
     ) {
       throw new ForbiddenException({
         code: 'FORBIDDEN',

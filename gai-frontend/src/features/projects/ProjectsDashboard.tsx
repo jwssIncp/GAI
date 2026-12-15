@@ -17,8 +17,8 @@ import { Kpi, KpiGrid } from "@/components/base/Cards";
 import { DataPanel } from "@/components/base/DataPanel";
 import { ErrorState, LoadingState } from "@/components/base/States";
 import { useAuth } from "@/features/auth/AuthContext";
-import { usePermissions } from "@/features/auth/usePermissions";
 import type { CommercialData } from "@/features/contracts/CommercialOverview";
+import { useOrganizationDashboardAccess } from "./useOrganizationDashboardAccess";
 import { contractMoney } from "@/features/contracts/contractsApi";
 import { projectStatuses } from "@/features/dashboard/projectStatuses";
 import { formatInteger } from "@/utils/format";
@@ -37,23 +37,6 @@ const colors = [
   "hsl(var(--chart-3))",
   "hsl(var(--chart-5))",
 ];
-
-/**
- * Visão gerencial (dashboard da organização e indicadores comerciais) só existe para o
- * administrador da organização; os demais perfis veem os KPIs de contagem da lista.
- */
-function useOrganizationDashboardAccess() {
-  const { user } = useAuth();
-  const { hasPermission } = usePermissions();
-  const overview = Boolean(
-    user?.role_assignments.some((r) => r.role_key === "ORG_ADMIN") &&
-      !user.role_assignments.some((r) => r.role_key === "PLATFORM_ADMIN"),
-  );
-  return {
-    overview,
-    commercial: overview && hasPermission("commercial-indicators:read"),
-  };
-}
 
 function useCommercial(filters: Record<string, string>, enabled: boolean) {
   const { user } = useAuth();
@@ -134,7 +117,9 @@ export function ProjectsKpis({
         value={money(brl?.active.value)}
         hint={
           noAccess ??
-          (brl ? `${brl.active_count} contrato(s) ativo(s) na vigência.` : undefined)
+          (brl
+            ? `${brl.active_count} contrato(s) ativo(s) na vigência.`
+            : undefined)
         }
       />
       <Kpi
@@ -190,7 +175,9 @@ function Donut({
 }) {
   const total = rows.reduce((sum, row) => sum + row.total, 0);
   if (!total)
-    return <p className="text-sm text-muted-foreground">Sem dados no recorte.</p>;
+    return (
+      <p className="text-sm text-muted-foreground">Sem dados no recorte.</p>
+    );
   return (
     <div className="grid gap-3">
       <div className="h-48" role="img" aria-label={label}>
@@ -270,7 +257,9 @@ function Ranking({
 }) {
   const max = Math.max(1, ...rows.map((r) => r.total));
   if (!rows.length)
-    return <p className="text-sm text-muted-foreground">Sem dados no recorte.</p>;
+    return (
+      <p className="text-sm text-muted-foreground">Sem dados no recorte.</p>
+    );
   return (
     <ol className="grid gap-2 text-sm">
       {rows.map((row) => (
@@ -310,7 +299,12 @@ export function ProjectsDashboard({
   const access = useOrganizationDashboardAccess();
   const [hidden, setHidden] = useState(false);
   const overview = useQuery({
-    queryKey: ["organization-overview", user?.id, user?.organization_id, filters],
+    queryKey: [
+      "organization-overview",
+      user?.id,
+      user?.organization_id,
+      filters,
+    ],
     queryFn: ({ signal }) =>
       api
         .get<Overview>("/organization-overview", { params: filters, signal })
@@ -350,7 +344,11 @@ export function ProjectsDashboard({
           {access.commercial ? (
             <ChartCard title="Valor, quantidade e ticket médio por ano">
               {annual.length ? (
-                <div className="h-56" role="img" aria-label="Valor em contratos por ano">
+                <div
+                  className="h-56"
+                  role="img"
+                  aria-label="Valor em contratos por ano"
+                >
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={annual}>
                       <CartesianGrid strokeDasharray="3 3" vertical={false} />
@@ -391,9 +389,15 @@ export function ProjectsDashboard({
                   {annual.map((a) => (
                     <tr key={a.year} className="border-t">
                       <td>{a.year}</td>
-                      <td className="text-right tabular-nums">{money(a.value)}</td>
-                      <td className="text-right tabular-nums">{formatInteger(a.count)}</td>
-                      <td className="text-right tabular-nums">{money(a.average)}</td>
+                      <td className="text-right tabular-nums">
+                        {money(a.value)}
+                      </td>
+                      <td className="text-right tabular-nums">
+                        {formatInteger(a.count)}
+                      </td>
+                      <td className="text-right tabular-nums">
+                        {money(a.average)}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -417,9 +421,21 @@ export function ProjectsDashboard({
               <Donut
                 label="Contratos por recorrência"
                 rows={[
-                  { key: "recurring", name: "Recorrente", total: brl.recurring_count ?? 0 },
-                  { key: "single", name: "Não recorrente", total: brl.non_recurring_count },
-                  { key: "unknown", name: "Não informado", total: brl.unknown_recurring_count },
+                  {
+                    key: "recurring",
+                    name: "Recorrente",
+                    total: brl.recurring_count ?? 0,
+                  },
+                  {
+                    key: "single",
+                    name: "Não recorrente",
+                    total: brl.non_recurring_count,
+                  },
+                  {
+                    key: "unknown",
+                    name: "Não informado",
+                    total: brl.unknown_recurring_count,
+                  },
                 ].filter((r) => r.total)}
               />
             </ChartCard>
@@ -439,16 +455,18 @@ export function ProjectsDashboard({
             <Ranking
               unit="projeto(s)"
               rows={[...(overview.data?.geography ?? [])]
-                .sort((a, b) => b.total - a.total || a.state.localeCompare(b.state))
+                .sort(
+                  (a, b) => b.total - a.total || a.state.localeCompare(b.state),
+                )
                 .slice(0, 6)
                 .map((g) => ({ key: g.state, label: g.state, total: g.total }))}
             />
           </ChartCard>
           <p className="text-xs text-muted-foreground lg:col-span-2 xl:col-span-3">
-            O funil das etapas (Planejamento campo → Campo → Conciliação/Avaliação →
-            Cliente/Saneamento → Laudo minuta → Laudo final) e o mapa completo
-            continuam na Visão geral; o funil depende da etapa atual do projeto, que
-            ainda não existe no cadastro.
+            O funil das etapas (Planejamento campo → Campo →
+            Conciliação/Avaliação → Cliente/Saneamento → Laudo minuta → Laudo
+            final) e o mapa completo continuam na Visão geral; o funil depende
+            da etapa atual do projeto, que ainda não existe no cadastro.
           </p>
         </div>
       )}

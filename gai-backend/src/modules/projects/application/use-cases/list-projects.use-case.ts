@@ -1,4 +1,10 @@
-import { Inject, Injectable, Optional } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Inject,
+  Injectable,
+  Optional,
+} from '@nestjs/common';
+import { hasCommercialFilters } from '../../../contracts/commercial-filters';
 import { DataSource, In } from 'typeorm';
 import { hasAllPermissions } from '../../../auth/application/services/permission-access';
 import {
@@ -44,6 +50,7 @@ export class ListProjectsUseCase {
       query.organization_id,
     );
 
+    if (hasCommercialFilters(query)) await this.authorizeCommercial(actor);
     const { items, total, counts } = await this.repository.list({
       page,
       pageSize,
@@ -55,6 +62,7 @@ export class ListProjectsUseCase {
       projectType: query.project_type,
       sortBy: query.sort_by,
       sortOrder: query.sort_order,
+      commercial: hasCommercialFilters(query) ? query : undefined,
     });
     const contracts = await this.contracts(
       items.map((p) => Number(p.id)),
@@ -74,6 +82,22 @@ export class ListProjectsUseCase {
       total_items: total,
       total_pages: total === 0 ? 0 : Math.ceil(total / pageSize),
     };
+  }
+
+  /** Filtrar pelo contrato revela dados comerciais: mesma regra do Painel Geral. */
+  private async authorizeCommercial(actor: ProjectActorContext) {
+    if (
+      !this.permissions ||
+      !(await hasAllPermissions(
+        actor,
+        ['commercial-indicators:read'],
+        this.permissions,
+      ))
+    )
+      throw new ForbiddenException({
+        code: 'FORBIDDEN',
+        message: 'Indicadores comerciais não autorizados.',
+      });
   }
 
   /**

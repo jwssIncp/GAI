@@ -10,9 +10,11 @@ import {
   Max,
   Min,
 } from 'class-validator';
+import { CommercialFilterQueryDto } from '../../../contracts/commercial-filters.dto';
 import { ProjectStatus } from '../../domain/enums/project-status.enum';
 
-export class ListProjectsQueryDto {
+/** Também aceita os filtros pelo contrato (exigem `commercial-indicators:read`). */
+export class ListProjectsQueryDto extends CommercialFilterQueryDto {
   @ApiPropertyOptional({ minimum: 1, default: 1 })
   @IsOptional()
   @Type(() => Number)

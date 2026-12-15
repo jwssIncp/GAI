@@ -3,11 +3,9 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { normalizePage } from "@/api/pagination";
 import { DataPanel } from "@/components/base/DataPanel";
 import { DataTable } from "@/components/base/DataTable";
-import { FilterPanel } from "@/components/base/FilterPanel";
 import { PageContainer } from "@/components/base/PageContainer";
 import { PageHeader } from "@/components/base/PageHeader";
 import { Pagination } from "@/components/base/Pagination";
-import { SearchInput } from "@/components/base/SearchInput";
 import { ErrorState, LoadingState } from "@/components/base/States";
 import { StatusBadge } from "@/components/base/StatusBadge";
 import { Button } from "@/components/ui/button";
@@ -28,6 +26,7 @@ import { ProjectForm } from "./ProjectForm";
 import { useProjectCreation } from "./useProjectCreation";
 import { ProjectLifecycleActions } from "./ProjectLifecycleActions";
 import { ProjectsDashboard, ProjectsKpis } from "./ProjectsDashboard";
+import { useOrganizationDashboardAccess } from "./useOrganizationDashboardAccess";
 import { ProjectRegistrationSelect } from "./ProjectRegistrationSelect";
 import { OrganizationSelect } from "./ProjectSelectors";
 import { canMutateProjectOperations } from "./projectLifecycle";
@@ -39,6 +38,8 @@ import {
   projectSelectClass,
 } from "./projectFields";
 import { navigationHref } from "./navigationContext";
+import { PainelFilterBar } from "./PainelFilterBar";
+import { commercialFiltersFrom } from "./painelFilters";
 
 export function ProjectsPage() {
   const { user } = useAuth();
@@ -70,16 +71,19 @@ export function ProjectsPage() {
     "created_at",
   ].includes(searchParams.get("sort_by") ?? "")
     ? (searchParams.get("sort_by") as
-        | "name"
-        | "code"
-        | "start_date"
-        | "end_date"
-        | "created_at")
+        "name" | "code" | "start_date" | "end_date" | "created_at")
     : "created_at";
   const sortOrder =
     searchParams.get("sort_order") === "ASC"
       ? ("ASC" as const)
       : ("DESC" as const);
+  // Filtros pelo contrato (Ano, Mês, Segmento, UF, Serviços, Itens, atalhos de período):
+  // só para quem vê os indicadores comerciais, como exige a API.
+  const commercialFilters = hasPermission("commercial-indicators:read");
+  const organizationDashboard = useOrganizationDashboardAccess().overview;
+  const contractFilters = commercialFilters
+    ? commercialFiltersFrom(searchParams)
+    : {};
   const projects = useProjects({
     page,
     page_size: 20,
@@ -90,6 +94,7 @@ export function ProjectsPage() {
     project_type: projectType,
     sort_by: sortBy,
     sort_order: sortOrder,
+    ...contractFilters,
   });
   // Mesmo recorte da lista para os KPIs e o Dashboard (filtros aceitos pela visão geral).
   const overviewFilters = Object.fromEntries(
@@ -97,6 +102,7 @@ export function ProjectsPage() {
       search: search || undefined,
       status,
       company_id: companyId ? String(companyId) : undefined,
+      ...contractFilters,
     }).filter((entry): entry is [string, string] => Boolean(entry[1])),
   );
   const editId = positiveInt(searchParams.get("edit"));
@@ -278,52 +284,20 @@ export function ProjectsPage() {
           hasPermission("projects:create") ? (
             <Button
               type="button"
-              onClick={() =>
-                updateParams({ new: 1, edit: undefined }, false)
-              }
+              onClick={() => updateParams({ new: 1, edit: undefined }, false)}
             >
               Novo projeto
             </Button>
           ) : null
         }
       />
-      <ProjectsKpis
-        filters={overviewFilters}
-        total={projects.data?.total_items}
-        open={
-          projects.data
-            ? (projects.data.status_counts?.active ?? 0)
-            : undefined
-        }
-      />
-      <ProjectsDashboard
-        filters={overviewFilters}
-        status={status}
-        onStatus={(value) => updateParams({ status: value, page: 1 })}
-      />
-      <FilterPanel>
-        <div className="grid w-full min-w-0 items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
-          <SearchInput
-            value={search}
-            onChange={(value) => updateParams({ search: value, page: 1 })}
-            placeholder="Buscar nome, código ou descrição"
-          />
-          <select
-            className={projectSelectClass}
-            aria-label="Filtrar projeto por status"
-            value={status ?? ""}
-            onChange={(event) =>
-              updateParams({ status: event.target.value, page: 1 })
-            }
-          >
-            <option value="">Todos os status</option>
-            {projectStatuses.map((value) => (
-              <option key={value} value={value}>
-                {statusLabel(value)}
-              </option>
-            ))}
-          </select>
-          {isPlatformAdmin ? (
+      <PainelFilterBar
+        params={searchParams}
+        update={updateParams}
+        commercial={commercialFilters}
+        optionsAvailable={organizationDashboard}
+        organizationField={
+          isPlatformAdmin ? (
             <OrganizationSelect
               value={organizationId ? String(organizationId) : ""}
               onChange={(value) =>
@@ -334,8 +308,10 @@ export function ProjectsPage() {
                 })
               }
             />
-          ) : null}
-          {!isPlatformAdmin || organizationId ? (
+          ) : undefined
+        }
+        companyField={
+          !isPlatformAdmin || organizationId ? (
             <ProjectRegistrationSelect
               key={`company-${organizationId ?? "session"}`}
               resource="companies"
@@ -345,55 +321,61 @@ export function ProjectsPage() {
               value={companyId ? String(companyId) : ""}
               onChange={(value) => updateParams({ company_id: value, page: 1 })}
             />
-          ) : null}
-          <select
-            aria-label="Filtrar por tipo"
-            className={projectSelectClass}
-            value={projectType ?? ""}
-            onChange={(event) =>
-              updateParams({ project_type: event.target.value, page: 1 })
-            }
-          >
-            <option value="">Todos os tipos</option>
-            {Object.entries(projectTypeLabels).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Ordenar projetos por"
-            className={projectSelectClass}
-            value={sortBy}
-            onChange={(event) =>
-              updateParams({ sort_by: event.target.value, page: 1 })
-            }
-          >
-            {Object.entries({
-              created_at: "Data de criação",
-              name: "Nome",
-              code: "Código",
-              start_date: "Início previsto",
-              end_date: "Término previsto",
-            }).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Direção da ordenação"
-            className={projectSelectClass}
-            value={sortOrder}
-            onChange={(event) =>
-              updateParams({ sort_order: event.target.value, page: 1 })
-            }
-          >
-            <option value="DESC">Decrescente</option>
-            <option value="ASC">Crescente</option>
-          </select>
-        </div>
-      </FilterPanel>
+          ) : undefined
+        }
+        sortField={
+          <div className="grid min-w-0 content-start gap-1 sm:col-span-2">
+            <span className="text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+              Ordenar a lista
+            </span>
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+              <select
+                aria-label="Ordenar projetos por"
+                className={projectSelectClass}
+                value={sortBy}
+                onChange={(event) =>
+                  updateParams({ sort_by: event.target.value, page: 1 })
+                }
+              >
+                {Object.entries({
+                  created_at: "Data de criação",
+                  name: "Nome",
+                  code: "Código",
+                  start_date: "Início previsto",
+                  end_date: "Término previsto",
+                }).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="Direção da ordenação"
+                className={projectSelectClass}
+                value={sortOrder}
+                onChange={(event) =>
+                  updateParams({ sort_order: event.target.value, page: 1 })
+                }
+              >
+                <option value="DESC">Decrescente</option>
+                <option value="ASC">Crescente</option>
+              </select>
+            </div>
+          </div>
+        }
+      />
+      <ProjectsKpis
+        filters={overviewFilters}
+        total={projects.data?.total_items}
+        open={
+          projects.data ? (projects.data.status_counts?.active ?? 0) : undefined
+        }
+      />
+      <ProjectsDashboard
+        filters={overviewFilters}
+        status={status}
+        onStatus={(value) => updateParams({ status: value, page: 1 })}
+      />
       {projects.isLoading ? <LoadingState label="Carregando projetos" /> : null}
       {projects.isError ? (
         <ErrorState
@@ -404,7 +386,9 @@ export function ProjectsPage() {
         />
       ) : null}
       {!projects.isLoading && !projects.isError && pageData ? (
-        <ProjectsListPanel total={projects.data?.total_items ?? pageData.items.length}>
+        <ProjectsListPanel
+          total={projects.data?.total_items ?? pageData.items.length}
+        >
           <DataTable
             bare
             caption="Projetos"
@@ -431,20 +415,14 @@ function positiveInt(value: string | null) {
     ? parsed
     : undefined;
 }
-function statusLabel(status: ProjectStatus) {
-  return {
-    draft: "Rascunho",
-    active: "Ativo",
-    paused: "Pausado",
-    inactive: "Inativo",
-    finished: "Finalizado",
-    cancelled: "Cancelado",
-    archived: "Arquivado",
-  }[status];
-}
-
 /** Lista de projetos no painel com a faixa azul (padrão do sistema anterior), recolhível. */
-function ProjectsListPanel({ total, children }: { total: number; children: ReactNode }) {
+function ProjectsListPanel({
+  total,
+  children,
+}: {
+  total: number;
+  children: ReactNode;
+}) {
   const [hidden, setHidden] = useState(false);
   return (
     <DataPanel
@@ -499,9 +477,7 @@ const contractColumns = [
   {
     header: "Segmento",
     cell: (item: Project) =>
-      !item.contract
-        ? "—"
-        : item.contract.segments.join(", ") || "—",
+      !item.contract ? "—" : item.contract.segments.join(", ") || "—",
   },
   {
     header: "Data do contrato",
