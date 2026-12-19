@@ -5,6 +5,7 @@ import { MoneyInput } from "@/components/base/MoneyInput";
 import { usePermissions } from "@/features/auth/usePermissions";
 import { PaymentPlanFields } from "@/features/contracts/PaymentPlanFields";
 import { payerLabel, type Payer } from "@/features/contracts/contractsApi";
+import { SegmentInput } from "@/features/contracts/SegmentInput";
 import { financeSettingsApi } from "@/features/finance-settings/financeSettingsApi";
 import { formatMoney } from "@/utils/format";
 import { projectServiceOptions } from "./projectContractDraft";
@@ -18,7 +19,12 @@ const PlanField = ({
   children: ReactNode;
 }) => <FormField label={label}>{children}</FormField>;
 
-export function ProjectCommercialFields() {
+export function ProjectCommercialFields({
+  organizationId,
+}: {
+  /** Só para o administrador da plataforma, que escolhe a organização. */
+  organizationId?: number;
+} = {}) {
   const { hasPermission } = usePermissions();
   const settings = useQuery({
     queryKey: ["finance-settings"],
@@ -54,11 +60,11 @@ export function ProjectCommercialFields() {
           />
         </FormField>
         <FormField label="Segmento" optional>
-          <input
+          <SegmentInput
             className={projectSelectClass}
             name="contract_segment"
-            maxLength={120}
-            placeholder="Ex.: SAÚDE"
+            organizationId={organizationId}
+            placeholder="Ex.: Saúde"
           />
         </FormField>
         {origins.length ? (

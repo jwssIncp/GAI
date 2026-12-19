@@ -154,6 +154,22 @@ export class ContractService {
       take: 1000,
     });
   }
+  /**
+   * Segmentos gravados nos contratos da organização, um valor por contrato.
+   * Lê o JSON em memória para funcionar igual em MySQL e SQLite; o volume é o
+   * de contratos de uma organização (centenas).
+   */
+  async segments(actor: ProjectActorContext, organizationId?: number) {
+    const organization = this.scope.resolveOrganizationForCreate(
+      actor,
+      organizationId,
+    );
+    const rows = await this.ds.getRepository(ContractEntity).find({
+      select: { id: true, data: true },
+      where: { organizationId: organization },
+    });
+    return rows.map((row) => row.data?.segment ?? null);
+  }
   async detail(projectId: number, id: number, actor: ProjectActorContext) {
     return this.ds.transaction(async (m) => {
       const p = await this.project(m, projectId, actor),

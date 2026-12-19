@@ -23,6 +23,8 @@ const mocks = vi.hoisted(() => ({
   options: vi.fn(),
   organizationsList: vi.fn(),
   organizationGet: vi.fn(),
+  contractsList: vi.fn(),
+  segmentOptions: vi.fn(),
 }));
 vi.mock("@/api/endpoints", () => ({
   projectsApi: {
@@ -38,6 +40,18 @@ vi.mock("@/api/endpoints", () => ({
     get: mocks.organizationGet,
   },
 }));
+vi.mock("@/features/contracts/contractsApi", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/features/contracts/contractsApi")>();
+  return {
+    ...actual,
+    contractsApi: {
+      ...actual.contractsApi,
+      list: mocks.contractsList,
+      segmentOptions: mocks.segmentOptions,
+    },
+  };
+});
 const project: Project = {
   id: 10,
   organization_id: 1,
@@ -134,6 +148,8 @@ describe("Project registration and management", () => {
   beforeEach(() => {
     userEvent = baseUserEvent.setup({ delay: null });
     vi.clearAllMocks();
+    mocks.contractsList.mockResolvedValue([]);
+    mocks.segmentOptions.mockResolvedValue(["Governo", "Saúde"]);
     vi.stubGlobal("AbortController", function () {
       return transferableAbortController();
     });
@@ -478,7 +494,13 @@ describe("Project registration and management", () => {
       screen.getByLabelText("Valor do contrato (R$)"),
       "48.000,00",
     );
-    await userEvent.type(screen.getByLabelText("Segmento"), "SAÚDE");
+    const segment = screen.getByLabelText("Segmento");
+    await waitFor(() => expect(segment).toHaveAttribute("list"));
+    const suggestions = document.getElementById(segment.getAttribute("list")!);
+    expect(
+      [...suggestions!.querySelectorAll("option")].map((o) => o.value),
+    ).toEqual(["Governo", "Saúde"]);
+    await userEvent.type(segment, "SAÚDE");
     await userEvent.type(
       screen.getByLabelText("Quantidade estimada de itens"),
       "1200",
@@ -513,6 +535,98 @@ describe("Project registration and management", () => {
       tags_paid_by: null,
       payment_plan: null,
     });
+  });
+  it("na edição mostra os dados comerciais do contrato só para leitura", async () => {
+    mocks.get.mockResolvedValue(project);
+    mocks.contractsList.mockResolvedValue([
+      {
+        id: 7,
+        projectId: 10,
+        revision: 2,
+        data: {
+          number: "CT-2026-01",
+          company_id: 3,
+          contracted_on: "2026-12-01",
+          starts_on: null,
+          ends_on: null,
+          original_value: "48000.00",
+          current_value: "50000.00",
+          currency: "BRL",
+          contracting_type: null,
+          segment: "Saúde",
+          commercial_origin: null,
+          commercial_origin_code: null,
+          expenses_paid_by: "client",
+          tags_paid_by: null,
+          payment_plan: {
+            mode: "percentages",
+            installments: 3,
+            percentages: ["50.00", "30.00", "20.00"],
+          },
+          recurring: true,
+          services: ["Inventário", "CPC 27"],
+          estimated_assets: 1200,
+          scope: null,
+          commercial_terms: null,
+          status: "draft",
+          current_ends_on: null,
+          current_scope: null,
+          company_name: "Empresa Alpha",
+          company_state: "MG",
+        },
+      },
+    ]);
+    renderPage("/app/projects?edit=10", withContracts);
+    const drawer = await screen.findByRole("dialog", {
+      name: "Editar projeto",
+    });
+    const summary = await within(drawer).findByLabelText(
+      "Dados comerciais do contrato",
+    );
+    expect(mocks.contractsList).toHaveBeenCalledWith(10);
+    for (const text of [
+      "CT-2026-01",
+      "Rascunho",
+      "01/12/2026",
+      "Saúde",
+      "1.200",
+      "3 parcelas: 50% · 30% · 20%",
+      "Inventário, CPC 27, Cliente recorrente",
+    ])
+      expect(within(summary).getByText(text)).toBeInTheDocument();
+    expect(within(summary).getByText(/R\$\s*50\.000,00/)).toBeInTheDocument();
+    expect(within(drawer).getByRole("note")).toHaveTextContent(
+      "Para o contrato ficar ativo falta informar: início da vigência, fim da vigência.",
+    );
+    expect(
+      within(drawer).getByRole("link", { name: "Abrir contratos do projeto" }),
+    ).toHaveAttribute("href", "/app/projects/10/contracts");
+    expect(
+      within(drawer).queryByLabelText("Valor do contrato (R$)"),
+    ).toBeNull();
+  });
+  it("na edição de projeto sem contrato oferece cadastrar o contrato", async () => {
+    mocks.get.mockResolvedValue(project);
+    renderPage("/app/projects?edit=10", withContracts);
+    const drawer = await screen.findByRole("dialog", {
+      name: "Editar projeto",
+    });
+    expect(
+      await within(drawer).findByText(/Este projeto ainda não tem contrato/),
+    ).toBeInTheDocument();
+    expect(
+      within(drawer).getByRole("link", { name: "Cadastrar contrato" }),
+    ).toHaveAttribute("href", "/app/projects/10/contracts");
+  });
+  it("sem permissão de contrato a edição não busca nem mostra o contrato", async () => {
+    mocks.get.mockResolvedValue(project);
+    renderPage("/app/projects?edit=10");
+    const drawer = await screen.findByRole("dialog", {
+      name: "Editar projeto",
+    });
+    await within(drawer).findByLabelText("Nome do projeto");
+    expect(within(drawer).queryByText("Dados comerciais")).toBeNull();
+    expect(mocks.contractsList).not.toHaveBeenCalled();
   });
   it("sem permissão de contrato não oferece dados comerciais", async () => {
     renderPage();

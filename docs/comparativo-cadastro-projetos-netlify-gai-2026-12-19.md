@@ -258,3 +258,25 @@ Fazer quando alguém confirmar na base que a consulta abaixo devolve zero:
 ```sql
 SELECT COUNT(*) FROM projects WHERE company_id IS NULL;
 ```
+
+## 8. R1 e R2 executadas (19/12/2026)
+
+**R1: resumo do contrato na edição**
+- `ProjectContractSummary.tsx` substitui o link solto na janela "Editar projeto" por um bloco "Dados comerciais", só para leitura, com:
+  - número, situação, data e valor vigente;
+  - origem, segmento e quantidade estimada de itens;
+  - forma de pagamento resumida, despesas por conta de e serviços.
+- Contrato em rascunho mostra o que falta para ficar ativo, com a mesma regra de `contract.policy.ts` (`contractActivation.ts`).
+- Mais de um contrato: mostra o mais recente não arquivado e avisa quantos há.
+- Sem contrato: "Cadastrar contrato", para quem tem `contracts:edit`.
+- Sem `contracts:read`: o bloco não aparece e o contrato não é buscado.
+
+**R2: sugestões de Segmento**
+- Rota `GET /contracts/segment-options` (`contracts:read`; o administrador da plataforma informa `organization_id`), em `contracts/contract-options.ts`.
+- Junta grafias que diferem só em acento, caixa ou espaço e devolve a mais usada; no empate, a acentuada. Os contratos não são alterados.
+- A leitura do JSON é feita em memória, para funcionar igual em SQLite e MySQL.
+- `SegmentInput.tsx`: campo com lista de sugestões (`datalist`) que aceita segmento novo, usado na criação do projeto e no formulário do contrato. O placeholder deixou de sugerir MAIÚSCULAS.
+
+**Testes**
+- Backend: `test/unit/modules/contracts/segment-suggestions.spec.ts` e o caso novo em `test/integration/contracts/project-with-contract.e2e-spec.ts`, que cobre agrupamento, ordem, 403 e 401.
+- Frontend: 3 casos novos em `ProjectsPage.test.tsx`: resumo do contrato, projeto sem contrato, usuário sem permissão. Também foi acrescentada a verificação das sugestões no caso de criação com dados comerciais.

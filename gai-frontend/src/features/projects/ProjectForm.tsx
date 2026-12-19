@@ -2,7 +2,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { ChevronDown, ExternalLink, Plus, Save, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Controller, useForm, type FieldPath } from "react-hook-form";
-import { Link, useBlocker } from "react-router-dom";
+import { useBlocker } from "react-router-dom";
 import { ApiError } from "@/api/http";
 import { FormField } from "@/components/base/FormField";
 import { DateInput } from "@/components/base/Inputs";
@@ -19,6 +19,7 @@ import type {
   UpdateProjectRequest,
 } from "@/types/api";
 import { ProjectCommercialFields } from "./ProjectCommercialFields";
+import { ProjectContractSummary } from "./ProjectContractSummary";
 import {
   contractDraftFromForm,
   type ProjectContractDraft,
@@ -440,7 +441,7 @@ export function ProjectForm({
                     Remover
                   </Button>
                 </div>
-                <ProjectCommercialFields />
+                <ProjectCommercialFields organizationId={organizationId} />
               </section>
             ) : (
               <Button
@@ -455,15 +456,15 @@ export function ProjectForm({
             )
           ) : null}
           {mode === "edit" && initial && hasPermission("contracts:read") ? (
-            <p className="text-sm text-muted-foreground">
-              Valor, serviços e forma de pagamento ficam no contrato.{" "}
-              <Link
-                className="font-semibold text-primary underline"
-                to={`/app/projects/${initial.id}/contracts`}
-              >
-                Abrir contratos do projeto
-              </Link>
-            </p>
+            <section
+              aria-labelledby="project-commercial-heading"
+              className="grid gap-4 rounded-xl border border-border/60 p-4"
+            >
+              <h3 id="project-commercial-heading" className="font-semibold">
+                Dados comerciais
+              </h3>
+              <ProjectContractSummary projectId={initial.id} />
+            </section>
           ) : null}
         </fieldset>
         {form.formState.errors.root?.message ? (

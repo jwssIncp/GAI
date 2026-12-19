@@ -153,6 +153,13 @@ export const contractsApi = {
     id: number,
     data: { revision: number; reason: string },
   ) => api.post(`/projects/${p}/contracts/${id}/archive`, data),
+  /** Segmentos já usados nos contratos da organização, uma grafia por segmento. */
+  segmentOptions: (organizationId?: number) =>
+    api
+      .get<{ segments: string[] }>("/contracts/segment-options", {
+        params: organizationId ? { organization_id: organizationId } : {},
+      })
+      .then((r) => r.data.segments),
 };
 export const contractMoney = (value: string | null, currency: string) =>
   value == null
