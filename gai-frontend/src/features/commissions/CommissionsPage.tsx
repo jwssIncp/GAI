@@ -50,12 +50,20 @@ export function CommissionsPage() {
   const canPartners = hasPermission("commission-partners:edit");
   const cache = useQueryClient();
   const { toast } = useToast();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const [filters, setFilters] = useState<CommissionFilters>(() => {
     const p = Number(params.get("project_id"));
     return p ? { project_id: p } : {};
   });
-  const [creating, setCreating] = useState(false);
+  // `?project_id=…&new=1` (atalho do resumo do contrato): já abre a nova comissão do projeto.
+  const [creating, setCreating] = useState(
+    () => canEdit && params.get("new") === "1",
+  );
+  // Fechou o atalho: tira o new=1 do endereço para não reabrir ao recarregar.
+  const closeCreating = () => {
+    setCreating(false);
+    if (params.has("new")) setParams((p) => { p.delete("new"); return p; }, { replace: true });
+  };
   const [removing, setRemoving] = useState<CommissionRow | null>(null);
   const [partnersOpen, setPartnersOpen] = useState(false);
   const query = useQuery({ queryKey: commissionsKeys.list(filters), queryFn: () => commissionsApi.list(filters) });
@@ -190,7 +198,7 @@ export function CommissionsPage() {
         </div>
       </div>
 
-      {creating ? <NewCommissionDialog data={data} projectId={filters.project_id} canPartners={canPartners} onClose={() => setCreating(false)} onSaved={async () => { setCreating(false); toast({ title: "Comissão lançada.", tone: "success" }); await refresh(); }} /> : null}
+      {creating ? <NewCommissionDialog data={data} projectId={filters.project_id} canPartners={canPartners} onClose={closeCreating} onSaved={async () => { closeCreating(); toast({ title: "Comissão lançada.", tone: "success" }); await refresh(); }} /> : null}
       {partnersOpen ? <PartnersDialog canEdit={canPartners} onClose={() => setPartnersOpen(false)} onChanged={() => void refresh()} /> : null}
       <ConfirmDialog
         open={Boolean(removing)}

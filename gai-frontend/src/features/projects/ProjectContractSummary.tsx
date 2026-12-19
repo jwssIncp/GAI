@@ -145,6 +145,18 @@ export function ProjectContractSummary({ projectId }: { projectId: number }) {
           : ""}{" "}
         {link("Abrir contratos do projeto")}
       </p>
+      {hasPermission("commissions:read") &&
+      hasPermission("commissions:edit") ? (
+        <p className="text-sm text-muted-foreground">
+          Há parceiro com comissão neste contrato?{" "}
+          <Link
+            className="font-semibold text-primary underline"
+            to={`/app/finance/commissions?project_id=${projectId}&new=1`}
+          >
+            Registrar comissão de parceiro
+          </Link>
+        </p>
+      ) : null}
     </div>
   );
 }

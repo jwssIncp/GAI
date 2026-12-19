@@ -39,6 +39,9 @@ export function ProjectCommercialFields({
   const origins = settings.data?.current?.values.commercial_origins ?? [];
   const [value, setValue] = useState("");
   const [assets, setAssets] = useState("");
+  const [startsOn, setStartsOn] = useState("");
+  // Origem "Recorrente" marca o cliente como recorrente; quem digita pode desmarcar.
+  const [recurring, setRecurring] = useState(false);
   const perAsset =
     Number(value) > 0 && Number(assets) > 0
       ? formatMoney(Number(value) / Number(assets))
@@ -46,8 +49,9 @@ export function ProjectCommercialFields({
   return (
     <div className="grid min-w-0 gap-5">
       <p className="text-sm leading-6 text-muted-foreground">
-        Ao salvar, o contrato é criado junto com o projeto. A vigência segue as
-        datas previstas; versões e aditivos ficam na aba Contratos.
+        Ao salvar, o contrato é criado junto com o projeto. Sem vigência
+        informada, o contrato segue as datas previstas do projeto; versões e
+        aditivos ficam na aba Contratos.
       </p>
       <div className="grid gap-5 md:grid-cols-2">
         <FormField label="Data do contrato" optional>
@@ -62,6 +66,30 @@ export function ProjectCommercialFields({
             className={projectSelectClass}
             name="contract_original_value"
             onValueChange={setValue}
+          />
+        </FormField>
+        <FormField
+          label="Início da vigência"
+          optional
+          hint="Vazio: segue o início previsto do projeto."
+        >
+          <input
+            type="date"
+            className={projectSelectClass}
+            name="contract_starts_on"
+            onChange={(event) => setStartsOn(event.target.value)}
+          />
+        </FormField>
+        <FormField
+          label="Fim da vigência"
+          optional
+          hint="Vazio: segue o término previsto do projeto."
+        >
+          <input
+            type="date"
+            className={projectSelectClass}
+            name="contract_ends_on"
+            min={startsOn || undefined}
           />
         </FormField>
         <FormField label="Segmento" optional>
@@ -94,6 +122,9 @@ export function ProjectCommercialFields({
               className={projectSelectClass}
               name="contract_origin_code"
               defaultValue=""
+              onChange={(event) => {
+                if (event.target.value === "recurring") setRecurring(true);
+              }}
             >
               <option value="">Não informada</option>
               {origins.map((origin) => (
@@ -169,6 +200,8 @@ export function ProjectCommercialFields({
               name="contract_recurring"
               value="true"
               className="size-4"
+              checked={recurring}
+              onChange={(event) => setRecurring(event.target.checked)}
             />
             Cliente recorrente
           </label>

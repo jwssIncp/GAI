@@ -31,8 +31,8 @@ export function contractDraftFromForm(
   return {
     number: nullable("contract_number"),
     contracted_on: nullable("contract_contracted_on"),
-    starts_on: null,
-    ends_on: null,
+    starts_on: nullable("contract_starts_on"),
+    ends_on: nullable("contract_ends_on"),
     original_value: nullable("contract_original_value"),
     contracting_type: null,
     segment: nullable("contract_segment"),

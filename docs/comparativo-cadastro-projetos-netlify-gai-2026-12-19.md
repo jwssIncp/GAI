@@ -304,3 +304,30 @@ SELECT COUNT(*) FROM projects WHERE company_id IS NULL;
 **Não verificado aqui**
 - `painel-geral-filters.e2e-spec.ts` só roda em MySQL (a pasta `contracts` é ignorada na configuração SQLite) e não havia MySQL nem Docker nesta máquina. Ele fica para o CI.
 - No servidor local de navegador (SQLite), todos os filtros comerciais do Painel dão 500, inclusive os que já existiam (Segmento, UF), porque usam `JSON_UNQUOTE`/`DATE_FORMAT`. É anterior a esta mudança.
+
+## 10. R5, R6 e R7 executadas (19/12/2026)
+
+Só frontend: a API já aceitava tudo o que estas três precisam.
+
+**R5: vigência do contrato na criação**
+- "Dados comerciais" do novo projeto ganhou "Início da vigência" e "Fim da vigência", opcionais.
+- Vazios, o servidor continua usando as datas previstas do projeto (regra de `ProjectWithContractService`), e a dica de cada campo diz isso.
+- O fim não aceita data anterior ao início: o seletor limita a data mínima, e o formulário mostra "O fim da vigência do contrato não pode ser anterior ao início." sem enviar.
+
+**R6: atalho para a comissão do parceiro**
+- O resumo do contrato na edição do projeto mostra "Registrar comissão de parceiro" a quem tem `commissions:read` e `commissions:edit`.
+- O link abre Comissões com `?project_id=…&new=1`: a página filtra pelo projeto e já abre "Nova comissão" com o projeto e o valor do contrato.
+- A data prevista de pagamento fica vazia, como decidido (sem a regra "contrato + 3 meses" do Netlify).
+- Sem `commissions:edit`, o endereço só filtra. Ao fechar o diálogo, `new=1` sai do endereço para não reabrir ao recarregar.
+- Nenhum campo novo no projeto.
+
+**R7: cliente recorrente pela origem**
+- Escolher a origem "Recorrente" (código `recurring`) marca "Cliente recorrente".
+- Quem digita pode desmarcar, e trocar para outra origem não desmarca sozinho.
+
+**Testes**
+- `ProjectsPage.test.tsx`: vigência enviada, fim antes do início recusado, origem marcando o recorrente, e o atalho com e sem permissão.
+- `Commissions.test.tsx`: abertura pelo atalho, já preenchida, fechamento, e sem permissão de edição.
+
+**Não verificado aqui**
+- O seletor de origem não apareceu no servidor local de navegador porque a base de teste não tem parâmetros financeiros publicados. A R7 foi conferida só pelos testes.

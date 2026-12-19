@@ -177,6 +177,17 @@ export function ProjectForm({
               }
             : { ...fields, expected_updated_at: initial?.updated_at };
         const contract = withContract ? draft.current : null;
+        if (
+          contract?.starts_on &&
+          contract.ends_on &&
+          contract.ends_on < contract.starts_on
+        ) {
+          form.setError("root", {
+            message:
+              "O fim da vigência do contrato não pode ser anterior ao início.",
+          });
+          return;
+        }
         await onSubmit(payload, contract);
         saved.current = true;
         onComplete();

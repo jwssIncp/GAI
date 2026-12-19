@@ -25,7 +25,24 @@ const mocks = vi.hoisted(() => ({
   organizationGet: vi.fn(),
   contractsList: vi.fn(),
   segmentOptions: vi.fn(),
+  financeOverview: vi.fn(),
 }));
+vi.mock(
+  "@/features/finance-settings/financeSettingsApi",
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import("@/features/finance-settings/financeSettingsApi")
+      >();
+    return {
+      ...actual,
+      financeSettingsApi: {
+        ...actual.financeSettingsApi,
+        overview: mocks.financeOverview,
+      },
+    };
+  },
+);
 vi.mock("@/api/endpoints", () => ({
   projectsApi: {
     list: mocks.list,
@@ -134,6 +151,43 @@ async function fillGeneral() {
 async function openDetails() {
   await userEvent.click(screen.getByRole("button", { name: /Mais detalhes/ }));
 }
+const contractFixture = {
+  id: 7,
+  projectId: 10,
+  revision: 2,
+  data: {
+    number: "CT-2026-01",
+    company_id: 3,
+    contracted_on: "2026-12-01",
+    starts_on: null,
+    ends_on: null,
+    original_value: "48000.00",
+    current_value: "50000.00",
+    currency: "BRL",
+    contracting_type: null,
+    segment: "Saúde",
+    client_sector: "private",
+    commercial_origin: null,
+    commercial_origin_code: null,
+    expenses_paid_by: "client",
+    tags_paid_by: null,
+    payment_plan: {
+      mode: "percentages",
+      installments: 3,
+      percentages: ["50.00", "30.00", "20.00"],
+    },
+    recurring: true,
+    services: ["Inventário", "CPC 27"],
+    estimated_assets: 1200,
+    scope: null,
+    commercial_terms: null,
+    status: "draft",
+    current_ends_on: null,
+    current_scope: null,
+    company_name: "Empresa Alpha",
+    company_state: "MG",
+  },
+};
 const withContracts: CurrentUser = {
   ...user,
   permissions: [
@@ -541,47 +595,75 @@ describe("Project registration and management", () => {
       payment_plan: null,
     });
   });
-  it("na edição mostra os dados comerciais do contrato só para leitura", async () => {
-    mocks.get.mockResolvedValue(project);
-    mocks.contractsList.mockResolvedValue([
-      {
-        id: 7,
-        projectId: 10,
-        revision: 2,
-        data: {
-          number: "CT-2026-01",
-          company_id: 3,
-          contracted_on: "2026-12-01",
-          starts_on: null,
-          ends_on: null,
-          original_value: "48000.00",
-          current_value: "50000.00",
-          currency: "BRL",
-          contracting_type: null,
-          segment: "Saúde",
-          client_sector: "private",
-          commercial_origin: null,
-          commercial_origin_code: null,
-          expenses_paid_by: "client",
-          tags_paid_by: null,
-          payment_plan: {
-            mode: "percentages",
-            installments: 3,
-            percentages: ["50.00", "30.00", "20.00"],
-          },
-          recurring: true,
-          services: ["Inventário", "CPC 27"],
-          estimated_assets: 1200,
-          scope: null,
-          commercial_terms: null,
-          status: "draft",
-          current_ends_on: null,
-          current_scope: null,
-          company_name: "Empresa Alpha",
-          company_state: "MG",
+  it("vigência informada vai no contrato e a origem Recorrente marca o cliente recorrente", async () => {
+    mocks.financeOverview.mockResolvedValue({
+      current: {
+        values: {
+          commercial_origins: [
+            {
+              code: "prospection",
+              label: "Prospecção",
+              commission_pct: "6.00",
+            },
+            { code: "recurring", label: "Recorrente", commission_pct: "4.00" },
+          ],
         },
       },
-    ]);
+    });
+    renderPage("/app/projects/new", {
+      ...withContracts,
+      permissions: [
+        ...(withContracts.permissions ?? []),
+        { key: "finance-settings:read", scope: "ORGANIZATION" },
+      ],
+    });
+    await fillGeneral();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Adicionar dados comerciais" }),
+    );
+    await userEvent.type(
+      screen.getByLabelText("Início da vigência"),
+      "2027-01-10",
+    );
+    await userEvent.type(
+      screen.getByLabelText("Fim da vigência"),
+      "2026-12-31",
+    );
+    const recurring = screen.getByRole("checkbox", {
+      name: "Cliente recorrente",
+    });
+    expect(recurring).not.toBeChecked();
+    await userEvent.selectOptions(
+      await screen.findByLabelText("Origem"),
+      "recurring",
+    );
+    expect(recurring).toBeChecked();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Criar projeto" }),
+    );
+    expect(
+      await screen.findByText(
+        "O fim da vigência do contrato não pode ser anterior ao início.",
+      ),
+    ).toBeInTheDocument();
+    expect(mocks.createWithContract).not.toHaveBeenCalled();
+    const ends = screen.getByLabelText("Fim da vigência");
+    await userEvent.clear(ends);
+    await userEvent.type(ends, "2027-06-30");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Criar projeto" }),
+    );
+    await screen.findByRole("heading", { name: "Resumo do projeto" });
+    expect(mocks.createWithContract.mock.calls[0][0].contract).toMatchObject({
+      starts_on: "2027-01-10",
+      ends_on: "2027-06-30",
+      commercial_origin_code: "recurring",
+      recurring: true,
+    });
+  });
+  it("na edição mostra os dados comerciais do contrato só para leitura", async () => {
+    mocks.get.mockResolvedValue(project);
+    mocks.contractsList.mockResolvedValue([contractFixture]);
     renderPage("/app/projects?edit=10", withContracts);
     const drawer = await screen.findByRole("dialog", {
       name: "Editar projeto",
@@ -611,6 +693,34 @@ describe("Project registration and management", () => {
     expect(
       within(drawer).queryByLabelText("Valor do contrato (R$)"),
     ).toBeNull();
+    // Sem permissão de comissões, não oferece o atalho.
+    expect(
+      within(drawer).queryByRole("link", {
+        name: "Registrar comissão de parceiro",
+      }),
+    ).toBeNull();
+  });
+  it("com permissão de comissões, o resumo oferece registrar a comissão do parceiro", async () => {
+    mocks.get.mockResolvedValue(project);
+    mocks.contractsList.mockResolvedValue([contractFixture]);
+    renderPage("/app/projects?edit=10", {
+      ...withContracts,
+      permissions: [
+        ...(withContracts.permissions ?? []),
+        ...["commissions:read", "commissions:edit"].map((key) => ({
+          key,
+          scope: "ORGANIZATION" as const,
+        })),
+      ],
+    });
+    const drawer = await screen.findByRole("dialog", {
+      name: "Editar projeto",
+    });
+    expect(
+      await within(drawer).findByRole("link", {
+        name: "Registrar comissão de parceiro",
+      }),
+    ).toHaveAttribute("href", "/app/finance/commissions?project_id=10&new=1");
   });
   it("na edição de projeto sem contrato oferece cadastrar o contrato", async () => {
     mocks.get.mockResolvedValue(project);
