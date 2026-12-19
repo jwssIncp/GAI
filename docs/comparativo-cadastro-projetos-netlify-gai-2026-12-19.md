@@ -331,3 +331,27 @@ Só frontend: a API já aceitava tudo o que estas três precisam.
 
 **Não verificado aqui**
 - O seletor de origem não apareceu no servidor local de navegador porque a base de teste não tem parâmetros financeiros publicados. A R7 foi conferida só pelos testes.
+
+## 11. R9 executada (19/12/2026)
+
+**Unidades atendidas na criação**
+- `CreateProjectDto` ganhou `unit_ids` (opcional, sem repetição, até 500). Vale para `POST /projects` e `POST /projects/with-contract`.
+- Os vínculos em `project_units` são gravados na mesma transação do projeto, com o histórico de vínculo de sempre. Se uma unidade for recusada, nada é gravado: nem o projeto, nem o contrato, nem os vínculos.
+- As regras são as mesmas do vínculo avulso, porque `assignProjectUnitWithAudit` passou a aceitar a transação de quem chama, e `CompaniesService.assignUnitsToNewProject` reaproveita o mapeamento de erros:
+  - unidade ativa, do mesmo cliente e da mesma organização;
+  - permissão `project-units:assign`. Sem ela, a criação com `unit_ids` dá 403.
+- Na tela, o novo projeto mostra "Unidades atendidas", com caixas de marcar, logo abaixo da empresa. Só aparece:
+  - para quem tem `project-units:assign` e `company-units:read`;
+  - quando a empresa tem unidade ativa.
+- Trocar a empresa limpa a escolha. Acima de 10 unidades aparece busca, e a lista mostra até 100.
+- O vínculo e a remoção posteriores continuam no Resumo do projeto.
+
+**Testes**
+- Integração (`project-registration.e2e-spec.ts`):
+  - vínculo na criação;
+  - unidade inativa e de outro cliente desfazem tudo (409);
+  - ids repetidos (400);
+  - perfil sem permissão (403).
+- O caso antigo que recusava `unit_ids` como campo desconhecido virou recusa de valores inválidos.
+- Tela (`ProjectsPage.test.tsx`): escolha enviada na criação; sem permissão, nada é mostrado nem buscado.
+- Conferido no navegador com o servidor local: Matriz e Filial Sul vinculadas ao criar o projeto.

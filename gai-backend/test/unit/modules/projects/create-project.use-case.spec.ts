@@ -23,6 +23,8 @@ describe('CreateProjectUseCase: código gerado pelo sistema', () => {
       new ProjectScopeService(),
       { validateUsers: jest.fn().mockResolvedValue(undefined) } as never,
       logger,
+      {} as never,
+      {} as never,
     );
     return useCase;
   };

@@ -3,6 +3,9 @@ import { IsProjectJson } from './project-json.validator';
 import { IsCivilDate } from '../../../../common/validation/civil-date';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  ArrayMaxSize,
+  ArrayUnique,
+  IsArray,
   IsInt,
   IsObject,
   IsOptional,
@@ -100,4 +103,17 @@ export class CreateProjectDto extends ProjectRegistrationFieldsDto {
   @IsObject()
   @IsProjectJson()
   metadata?: JsonRecord | null;
+
+  @ApiPropertyOptional({
+    type: [Number],
+    description:
+      'Unidades da empresa atendidas pelo projeto, vinculadas na mesma gravação (exige project-units:assign).',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique()
+  @ArrayMaxSize(500)
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  unit_ids?: number[];
 }

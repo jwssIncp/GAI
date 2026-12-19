@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => ({
   contractsList: vi.fn(),
   segmentOptions: vi.fn(),
   financeOverview: vi.fn(),
+  companyUnits: vi.fn(),
 }));
 vi.mock(
   "@/features/finance-settings/financeSettingsApi",
@@ -56,6 +57,7 @@ vi.mock("@/api/endpoints", () => ({
     list: mocks.organizationsList,
     get: mocks.organizationGet,
   },
+  companyUnitsApi: { list: mocks.companyUnits },
 }));
 vi.mock("@/features/contracts/contractsApi", async (importOriginal) => {
   const actual =
@@ -247,6 +249,63 @@ describe("Project registration and management", () => {
     mocks.get.mockResolvedValue(project);
     mocks.update.mockResolvedValue(project);
   });
+  it("escolhe as unidades atendidas já na criação", async () => {
+    const unit = (id: number, name: string, code: string | null = null) => ({
+      id,
+      organization_id: 1,
+      company_id: 3,
+      name,
+      code,
+      status: "active",
+      created_at: "2026-01-01T00:00:00.000Z",
+      updated_at: "2026-01-01T00:00:00.000Z",
+    });
+    mocks.companyUnits.mockResolvedValue({
+      items: [unit(21, "Matriz", "MTZ"), unit(22, "Filial Norte")],
+      page: 1,
+      page_size: 100,
+      total_items: 2,
+      total_pages: 1,
+    });
+    renderPage("/app/projects/new", {
+      ...user,
+      permissions: [
+        ...permissions,
+        ...["project-units:assign", "company-units:read"].map((key) => ({
+          key,
+          scope: "ORGANIZATION" as const,
+        })),
+      ],
+    });
+    await fillGeneral();
+    const units = await screen.findByRole("group", {
+      name: /Unidades atendidas/,
+    });
+    expect(mocks.companyUnits).toHaveBeenCalledWith(
+      3,
+      expect.objectContaining({ status: "active" }),
+    );
+    await userEvent.click(
+      within(units).getByRole("checkbox", { name: "Matriz (MTZ)" }),
+    );
+    expect(units).toHaveAccessibleName(/1 escolhida/);
+    await userEvent.click(
+      screen.getByRole("button", { name: "Criar projeto" }),
+    );
+    await screen.findByRole("heading", { name: "Resumo do projeto" });
+    expect(mocks.create.mock.calls[0][0]).toMatchObject({
+      company_id: 3,
+      unit_ids: [21],
+    });
+  });
+  it("sem permissão de vincular unidades, a criação não mostra nem busca unidades", async () => {
+    renderPage();
+    await fillGeneral();
+    expect(
+      screen.queryByRole("group", { name: /Unidades atendidas/ }),
+    ).toBeNull();
+    expect(mocks.companyUnits).not.toHaveBeenCalled();
+  });
   it("cria em uma tela só, sem organização do cliente nem companies:read, e abre o projeto", async () => {
     renderPage();
     await fillGeneral();
@@ -267,6 +326,7 @@ describe("Project registration and management", () => {
     });
     expect(mocks.create.mock.calls[0][0]).not.toHaveProperty("organization_id");
     expect(mocks.create.mock.calls[0][0]).not.toHaveProperty("status");
+    expect(mocks.create.mock.calls[0][0]).not.toHaveProperty("unit_ids");
     expect(mocks.createWithContract).not.toHaveBeenCalled();
     expect(mocks.options).toHaveBeenCalledWith(
       "create",

@@ -308,6 +308,8 @@ export type Project = ProjectRegistrationFields & {
 export type CreateProjectRequest = ProjectRegistrationFields & {
   organization_id?: number;
   company_id: number;
+  /** Unidades da empresa vinculadas já na criação (exige project-units:assign). */
+  unit_ids?: number[];
   name: string;
   description?: string | null;
   start_date?: string | null;

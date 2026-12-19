@@ -26,6 +26,7 @@ import {
 } from "./projectContractDraft";
 import { OrganizationSelect } from "./ProjectSelectors";
 import { ProjectRegistrationSelect } from "./ProjectRegistrationSelect";
+import { ProjectUnitsPicker } from "./ProjectUnitsPicker";
 import {
   projectCreateFormSchema,
   projectEditFormSchema,
@@ -72,6 +73,7 @@ export function ProjectForm({
 }: ProjectFormProps) {
   const { isPlatformAdmin, hasPermission } = usePermissions();
   const [companyName, setCompanyName] = useState(initial?.company_name ?? "");
+  const [unitIds, setUnitIds] = useState<number[]>([]);
   const [responsibleName, setResponsibleName] = useState(
     initial?.responsible_user_name ?? "",
   );
@@ -117,6 +119,9 @@ export function ProjectForm({
   const organizationId = isPlatformAdmin
     ? toId(form.watch("organization_id"))
     : undefined;
+  // Unidades escolhidas na criação; trocar a empresa limpa a escolha.
+  const companyId = toId(form.watch("company_id"));
+  useEffect(() => setUnitIds([]), [companyId]);
   const queryClient = useQueryClient();
   // Empresa cadastrada pelo atalho "Nova empresa" (outra aba): atualiza a lista e
   // já a deixa selecionada, desde que seja da organização deste cadastro.
@@ -174,6 +179,7 @@ export function ProjectForm({
                 ...fields,
                 ...(isPlatformAdmin ? { organization_id: organizationId } : {}),
                 company_id: toId(data.company_id)!,
+                ...(unitIds.length ? { unit_ids: unitIds } : {}),
               }
             : { ...fields, expected_updated_at: initial?.updated_at };
         const contract = withContract ? draft.current : null;
@@ -318,6 +324,13 @@ export function ProjectForm({
               </span>
             </p>
           )}
+          {mode === "create" ? (
+            <ProjectUnitsPicker
+              companyId={companyId}
+              value={unitIds}
+              onChange={setUnitIds}
+            />
+          ) : null}
           <FormField
             label="Nome do projeto"
             error={form.formState.errors.name?.message}

@@ -299,14 +299,20 @@ export class TypeOrmCompaniesRepository {
     }));
   }
 
-  async assignProjectUnitWithAudit(params: {
-    projectId: number;
-    organizationId: number;
-    companyUnitId: number;
-    performedBy: number | null;
-  }): Promise<AssignProjectUnitResult> {
+  async assignProjectUnitWithAudit(
+    params: {
+      projectId: number;
+      organizationId: number;
+      companyUnitId: number;
+      performedBy: number | null;
+    },
+    /** Transação de quem chama (ex.: unidades escolhidas na criação do projeto). */
+    outer?: EntityManager,
+  ): Promise<AssignProjectUnitResult> {
     try {
-      return await this.projectUnits.manager.transaction(async (manager) => {
+      const run = async (
+        manager: EntityManager,
+      ): Promise<AssignProjectUnitResult> => {
         const project = await this.lockProject(
           manager,
           params.projectId,
@@ -394,7 +400,10 @@ export class TypeOrmCompaniesRepository {
           projectUnit: saved,
           companyUnit,
         };
-      });
+      };
+      return await (outer
+        ? run(outer)
+        : this.projectUnits.manager.transaction(run));
     } catch (error) {
       if (this.isProjectUnitDuplicate(error)) {
         return { kind: 'already_assigned' };

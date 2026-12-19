@@ -3,11 +3,18 @@ import { ProjectRegistrationService } from '../services/project-registration.ser
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { PinoLogger } from 'nestjs-pino';
+import { DataSource, EntityManager } from 'typeorm';
+import { hasAllPermissions } from '../../../auth/application/services/permission-access';
+import {
+  PERMISSION_RESOLVER,
+  type PermissionResolver,
+} from '../../../auth/domain/ports/permission-resolver.port';
 import {
   ORGANIZATION_REPOSITORY,
   type OrganizationRepository,
@@ -47,6 +54,9 @@ export class CreateProjectUseCase {
     private readonly scope: ProjectScopeService,
     private readonly registration: ProjectRegistrationService,
     private readonly logger: PinoLogger,
+    private readonly ds: DataSource,
+    @Inject(PERMISSION_RESOLVER)
+    private readonly permissions: PermissionResolver,
   ) {
     this.logger.setContext(CreateProjectUseCase.name);
   }
@@ -57,6 +67,24 @@ export class CreateProjectUseCase {
     /** Transação aberta por quem chama (ex.: projeto criado junto com o contrato). */
     transaction?: unknown,
   ): Promise<ProjectResponseDto> {
+    if (dto.unit_ids?.length) {
+      if (
+        !(await hasAllPermissions(
+          actor,
+          ['project-units:assign'],
+          this.permissions,
+        ))
+      )
+        throw new ForbiddenException({
+          code: 'FORBIDDEN',
+          message: 'Permissão específica necessária: project-units:assign',
+        });
+      // Projeto e unidades numa só transação: ou os dois, ou nenhum.
+      if (!transaction)
+        return this.ds.transaction((manager) =>
+          this.execute(dto, actor, manager),
+        );
+    }
     const organizationId = this.scope.resolveOrganizationForCreate(
       actor,
       dto.organization_id,
@@ -185,6 +213,13 @@ export class CreateProjectUseCase {
       },
       transaction,
     );
+    if (dto.unit_ids?.length)
+      await this.companies.assignUnitsToNewProject(
+        saved,
+        dto.unit_ids,
+        actor.id,
+        transaction as EntityManager,
+      );
 
     this.logger.info({
       operation: 'CREATE_PROJECT',

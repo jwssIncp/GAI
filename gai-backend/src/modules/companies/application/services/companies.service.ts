@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { PinoLogger } from 'nestjs-pino';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import {
   ORGANIZATION_REPOSITORY,
   type OrganizationRepository,
@@ -52,7 +52,10 @@ import {
 } from './company-scope.service';
 import { CompanyEntity } from '../../infrastructure/persistence/company.entity';
 import { CompanyUnitEntity } from '../../infrastructure/persistence/company-unit.entity';
-import { TypeOrmCompaniesRepository } from '../../infrastructure/persistence/typeorm-companies.repository';
+import {
+  type AssignProjectUnitResult,
+  TypeOrmCompaniesRepository,
+} from '../../infrastructure/persistence/typeorm-companies.repository';
 
 @Injectable()
 export class CompaniesService {
@@ -509,6 +512,38 @@ export class CompaniesService {
       companyUnitId: dto.company_unit_id,
       performedBy: actor.id,
     });
+    return this.projectUnitOrThrow(result, projectId, dto.company_unit_id);
+  }
+
+  /**
+   * Unidades escolhidas na criação do projeto, na mesma transação da criação:
+   * mesmas regras do vínculo avulso (unidade ativa, do mesmo cliente e organização).
+   */
+  async assignUnitsToNewProject(
+    project: { id: number; organizationId: number },
+    unitIds: number[],
+    performedBy: number,
+    manager: EntityManager,
+  ): Promise<void> {
+    for (const companyUnitId of unitIds) {
+      const result = await this.repository.assignProjectUnitWithAudit(
+        {
+          projectId: project.id,
+          organizationId: project.organizationId,
+          companyUnitId,
+          performedBy,
+        },
+        manager,
+      );
+      this.projectUnitOrThrow(result, project.id, companyUnitId);
+    }
+  }
+
+  private projectUnitOrThrow(
+    result: AssignProjectUnitResult,
+    projectId: number,
+    companyUnitId: number,
+  ): ProjectUnitResponseDto {
     if (result.kind === 'success') {
       return ProjectUnitResponseDto.fromEntity(
         result.projectUnit,
@@ -544,19 +579,19 @@ export class CompaniesService {
           code: 'PROJECT_UNIT_SCOPE_MISMATCH',
           message:
             'O projeto e a unidade precisam ser do mesmo cliente e da mesma organização.',
-          details: { company_unit_id: dto.company_unit_id },
+          details: { company_unit_id: companyUnitId },
         });
       case 'unit_inactive':
         throw new ConflictException({
           code: 'COMPANY_UNIT_STATUS_BLOCKS_OPERATION',
           message: 'A situação da unidade não permite esta operação.',
-          details: { company_unit_id: dto.company_unit_id },
+          details: { company_unit_id: companyUnitId },
         });
       case 'already_assigned':
         throw new ConflictException({
           code: 'PROJECT_UNIT_ALREADY_ASSIGNED',
           message: 'A unidade já está vinculada ao projeto.',
-          details: { company_unit_id: dto.company_unit_id },
+          details: { company_unit_id: companyUnitId },
         });
     }
   }
