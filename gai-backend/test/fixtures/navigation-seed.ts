@@ -1,3 +1,5 @@
+import { CompanyStatus } from '../../src/modules/companies/domain/enums/company-status.enum';
+import { CompanyEntity } from '../../src/modules/companies/infrastructure/persistence/company.entity';
 import { DataSource, In } from 'typeorm';
 import { RoleEntity } from '../../src/modules/users/infrastructure/persistence/role.entity';
 import { RolePermissionEntity } from '../../src/modules/users/infrastructure/persistence/role-permission.entity';
@@ -67,9 +69,17 @@ export async function seedNavigationReader(ds: DataSource) {
       status: OrganizationStatus.ACTIVE,
     }),
   );
+  const foreignCompany = await ds.getRepository(CompanyEntity).save(
+    ds.getRepository(CompanyEntity).create({
+      name: 'SINTETICO Empresa externa Onda 2',
+      organizationId: Number(foreign.id),
+      status: CompanyStatus.ACTIVE,
+    }),
+  );
   const foreignProject = await ds.getRepository(ProjectEntity).save(
     ds.getRepository(ProjectEntity).create({
       organizationId: Number(foreign.id),
+      companyId: foreignCompany.id,
       name: 'SINTETICO PROJETO EXTERNO SIGILOSO',
     }),
   );

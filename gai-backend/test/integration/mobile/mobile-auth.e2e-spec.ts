@@ -1,3 +1,5 @@
+import { CompanyStatus } from '../../../src/modules/companies/domain/enums/company-status.enum';
+import { CompanyEntity } from '../../../src/modules/companies/infrastructure/persistence/company.entity';
 import { INestApplication } from '@nestjs/common';
 import { createHash } from 'crypto';
 import { DataSource, In } from 'typeorm';
@@ -348,7 +350,15 @@ describe('Onda 1: mobile authentication, rotation and identity', () => {
         })),
         id: undefined,
         organizationId: other.id,
-        companyId: null,
+        companyId: (
+          await db.getRepository(CompanyEntity).save(
+            db.getRepository(CompanyEntity).create({
+              name: 'SINTETICO Empresa alheia',
+              organizationId: other.id,
+              status: CompanyStatus.ACTIVE,
+            }),
+          )
+        ).id,
         name: 'SINTETICO Projeto alheio',
       }),
     );

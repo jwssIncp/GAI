@@ -33,8 +33,8 @@ export class ProjectEntity {
   @Column({ name: 'organization_id', ...FOREIGN_KEY_COLUMN })
   organizationId!: number;
 
-  @Column({ name: 'company_id', ...FOREIGN_KEY_COLUMN, nullable: true })
-  companyId!: number | null;
+  @Column({ name: 'company_id', ...FOREIGN_KEY_COLUMN })
+  companyId!: number;
 
   @Column({ type: 'varchar', length: 255 })
   name!: string;

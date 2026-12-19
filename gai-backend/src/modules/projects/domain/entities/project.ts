@@ -11,7 +11,7 @@ export type JsonRecord = Record<string, unknown>;
 export interface ProjectProps {
   id: number;
   organizationId: number;
-  companyId: number | null;
+  companyId: number;
   name: string;
   code?: string | null;
   projectType?: ProjectType | null;
@@ -52,7 +52,7 @@ export class Project {
     return this.props.name;
   }
 
-  get companyId(): number | null {
+  get companyId(): number {
     return this.props.companyId;
   }
 

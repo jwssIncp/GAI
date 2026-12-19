@@ -355,3 +355,30 @@ Só frontend: a API já aceitava tudo o que estas três precisam.
 - O caso antigo que recusava `unit_ids` como campo desconhecido virou recusa de valores inválidos.
 - Tela (`ProjectsPage.test.tsx`): escolha enviada na criação; sem permissão, nada é mostrado nem buscado.
 - Conferido no navegador com o servidor local: Matriz e Filial Sul vinculadas ao criar o projeto.
+
+## 12. R3 (c) executada: empresa obrigatória no banco (19/12/2026)
+
+**Migration `1796900000001-projects-company-required`**
+- Torna `projects.company_id` obrigatório (`NOT NULL`). No MySQL usa `MODIFY`, que mantém o índice e a chave estrangeira; nos demais bancos, `changeColumn`.
+- Antes de alterar, conta os projetos sem empresa, inclusive os excluídos. Se houver algum, a migration **para sem mudar nada**, com a mensagem "Há N projeto(s) sem empresa contratante…".
+- Nenhum dado é preenchido automaticamente, porque escolher a empresa é decisão de negócio.
+- O `down` volta a aceitar nulo.
+- **Antes do deploy**, rodar em produção `SELECT COUNT(*) FROM projects WHERE company_id IS NULL;`. Se não der zero, a migration vai parar o deploy até esses projetos receberem empresa.
+
+**Código**
+- `ProjectEntity.companyId` e `Project.companyId` passaram a ser `number`. A API já exigia a empresa na criação e não a altera depois.
+- As checagens defensivas de "projeto sem cliente" em `CompaniesService` continuam, mas na prática não ocorrem mais.
+
+**Testes**
+- Os testes que montavam projetos sem empresa agora criam uma empresa na organização do projeto:
+  - RBAC multi-organização;
+  - mobile (autenticação e itens);
+  - painel do projeto;
+  - seed de navegação.
+- O teste "projeto legado sem empresa" (`companies.e2e-spec.ts`) foi removido, porque o banco não aceita mais esse caso.
+- Novo teste unitário da migration: trava com projeto sem empresa, `ALTER` quando não há nenhum e `down`.
+- Resultado:
+  - suíte de integração completa em SQLite: 80 arquivos;
+  - a única falha (painel do projeto) foi corrigida e conferida;
+  - 696 unitários.
+- O caminho MySQL da migration foi conferido só pelo teste unitário. Não havia MySQL nesta máquina; o CI vai rodá-la de verdade.

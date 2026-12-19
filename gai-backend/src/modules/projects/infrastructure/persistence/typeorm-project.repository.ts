@@ -741,7 +741,7 @@ export class TypeOrmProjectRepository implements ProjectRepository {
     return new Project({
       id: Number(entity.id),
       organizationId: Number(entity.organizationId),
-      companyId: entity.companyId === null ? null : Number(entity.companyId),
+      companyId: Number(entity.companyId),
       name: entity.name,
       code: entity.code,
       projectType: entity.projectType,

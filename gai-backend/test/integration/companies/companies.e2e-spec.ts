@@ -10,7 +10,6 @@ import { CompanyEntity } from '../../../src/modules/companies/infrastructure/per
 import { ProjectUnitAuditLogEntity } from '../../../src/modules/companies/infrastructure/persistence/project-unit-audit-log.entity';
 import { OrganizationStatus } from '../../../src/modules/organizations/domain/enums/organization-status.enum';
 import { OrganizationEntity } from '../../../src/modules/organizations/infrastructure/persistence/organization.entity';
-import { ProjectEntity } from '../../../src/modules/projects/infrastructure/persistence/project.entity';
 import {
   createTestApp,
   loginAsOrgUser,
@@ -262,60 +261,6 @@ describe('Companies and Company Units API (e2e)', () => {
           'COMPANY_UNIT_STATUS_BLOCKS_OPERATION',
         );
       });
-  });
-
-  it('lists a legacy project without company and only requires company on assign', async () => {
-    const unitResponse = await request(app.getHttpServer())
-      .post('/api/v1/companies/1/units')
-      .set('Authorization', `Bearer ${token}`)
-      .send({ name: 'Unidade de projeto legado' })
-      .expect(201);
-    const unit = unitResponse.body as UnitBody;
-
-    const projectResponse = await request(app.getHttpServer())
-      .post('/api/v1/projects')
-      .set('Authorization', `Bearer ${token}`)
-      .send({ organization_id: 1, company_id: 1, name: 'Projeto legado' })
-      .expect(201);
-    const project = projectResponse.body as ProjectBody;
-
-    await request(app.getHttpServer())
-      .post(`/api/v1/projects/${project.id}/units`)
-      .set('Authorization', `Bearer ${token}`)
-      .send({ company_unit_id: unit.id })
-      .expect(201);
-
-    const projectRepository = app.get<Repository<ProjectEntity>>(
-      getRepositoryToken(ProjectEntity),
-    );
-    await projectRepository.update(project.id, { companyId: null });
-
-    await request(app.getHttpServer())
-      .get(`/api/v1/projects/${project.id}/units`)
-      .set('Authorization', `Bearer ${token}`)
-      .expect(200)
-      .expect({ items: [] });
-
-    await request(app.getHttpServer())
-      .post(`/api/v1/projects/${project.id}/units/${unit.id}/remove`)
-      .set('Authorization', `Bearer ${token}`)
-      .expect(200);
-
-    await request(app.getHttpServer())
-      .post(`/api/v1/projects/${project.id}/units`)
-      .set('Authorization', `Bearer ${token}`)
-      .send({ company_unit_id: unit.id })
-      .expect(409)
-      .expect((response) => {
-        expect((response.body as ErrorBody).code).toBe(
-          'PROJECT_HAS_NO_COMPANY',
-        );
-      });
-
-    const auditRepository = app.get<Repository<ProjectUnitAuditLogEntity>>(
-      getRepositoryToken(ProjectUnitAuditLogEntity),
-    );
-    await expect(auditRepository.count()).resolves.toBe(2);
   });
 
   it('rejects a unit from another tenant without writing an audit row', async () => {
