@@ -6,6 +6,7 @@ import {
   contractMoney,
   contractsApi,
   contractStatuses,
+  clientSectorLabel,
   payerLabel,
   type Contract,
 } from "@/features/contracts/contractsApi";
@@ -83,6 +84,10 @@ export function ProjectContractSummary({ projectId }: { projectId: number }) {
     ],
     ["Origem", origin],
     ["Segmento", d.segment || "Não informado"],
+    [
+      "Natureza do cliente",
+      d.client_sector ? clientSectorLabel[d.client_sector] : "Não informada",
+    ],
     [
       "Quantidade estimada de itens",
       d.estimated_assets != null

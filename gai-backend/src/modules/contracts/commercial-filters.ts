@@ -11,6 +11,7 @@ export const COMMERCIAL_FILTERS = [
   'contract_status',
   'segment',
   'contract_state',
+  'client_sector',
   'recurring',
   'service',
   'assets_min',
@@ -38,6 +39,7 @@ export function applyCommercialFilters(
     ['contract_status', 'status'],
     ['segment', 'segment'],
     ['contract_state', 'company_state'],
+    ['client_sector', 'client_sector'],
   ] as const) {
     if (f[filter] != null)
       q.andWhere(`${field(key)} = :cf_${filter}`, {

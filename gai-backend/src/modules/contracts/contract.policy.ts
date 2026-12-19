@@ -61,6 +61,7 @@ export function normalizeContract(input: ContractDataDto): ContractDataDto {
     currency: input.currency,
     contracting_type: input.contracting_type?.trim() || null,
     segment: input.segment?.trim() || null,
+    client_sector: input.client_sector ?? null,
     commercial_origin: input.commercial_origin?.trim() || null,
     commercial_origin_code: input.commercial_origin_code ?? null,
     expenses_paid_by: input.expenses_paid_by ?? null,

@@ -164,6 +164,18 @@ describe('Projeto criado junto com o contrato (e2e)', () => {
     expect(await counts()).toEqual(before);
   });
 
+  it('grava a natureza do cliente no contrato e recusa valor fora da lista', async () => {
+    const res = (await post(body({ client_sector: 'public' })).expect(201))
+      .body as { contract_id: number };
+    const contract = await ds
+      .getRepository(ContractEntity)
+      .findOneByOrFail({ id: res.contract_id });
+    expect(contract.data.client_sector).toBe('public');
+    const before = await counts();
+    await post(body({ client_sector: 'publico' })).expect(400);
+    expect(await counts()).toEqual(before);
+  });
+
   it('sugere os segmentos já usados, uma grafia por segmento', async () => {
     await post(body({ segment: 'Logística' })).expect(201);
     await post(body({ segment: 'Logística' })).expect(201);

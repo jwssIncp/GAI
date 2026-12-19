@@ -72,12 +72,14 @@ describe('Painel Geral: filtros pelo contrato (e2e)', () => {
     await create('alfa', mg, {
       contracted_on: '2025-03-10',
       segment: 'SAUDE',
+      client_sector: 'public',
       services: ['Inventário', 'CPC 27'],
       estimated_assets: 500,
     });
     await create('beta', sp, {
       contracted_on: '2026-03-25',
       segment: 'INDUSTRIA',
+      client_sector: 'private',
       services: ['Inventário'],
       estimated_assets: 2000,
     });
@@ -145,6 +147,12 @@ describe('Painel Geral: filtros pelo contrato (e2e)', () => {
     );
   });
 
+  it('filtra pela natureza do cliente registrada no contrato', async () => {
+    expect(await listed('client_sector=public')).toEqual(expected('alfa'));
+    expect(await listed('client_sector=private')).toEqual(expected('beta'));
+    await get('/projects?client_sector=publico').expect(400);
+  });
+
   it('aplica os mesmos filtros nos indicadores e no dashboard', async () => {
     const query = 'contract_year=2026&segment=SAUDE';
     expect(
@@ -166,6 +174,7 @@ describe('Painel Geral: filtros pelo contrato (e2e)', () => {
     try {
       await get('/projects?segment=SAUDE').expect(403);
       await get('/projects?contract_year=2026').expect(403);
+      await get('/projects?client_sector=public').expect(403);
       await get('/organization-overview/filter-options').expect(403);
       // Sem filtro pelo contrato a lista continua normal.
       await get('/projects').expect(200);

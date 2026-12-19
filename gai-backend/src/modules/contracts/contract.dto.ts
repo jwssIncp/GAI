@@ -28,6 +28,9 @@ export const CONTRACT_STATUSES = [
 export type ContractStatus = (typeof CONTRACT_STATUSES)[number];
 export const PAYER_OPTIONS = ['client', 'company'] as const;
 export type Payer = (typeof PAYER_OPTIONS)[number];
+/** Natureza do cliente contratante: órgão público ou empresa privada. */
+export const CLIENT_SECTORS = ['public', 'private'] as const;
+export type ClientSector = (typeof CLIENT_SECTORS)[number];
 export const PAYMENT_PLAN_MODES = ['equal', 'percentages'] as const;
 /** Forma de pagamento do contrato (base das parcelas a receber). */
 export class ContractPaymentPlanDto {
@@ -62,6 +65,8 @@ export class ContractDataDto {
   @IsIn(['BRL', 'USD', 'EUR']) currency!: string;
   @IsOptional() @IsString() @MaxLength(120) contracting_type?: string | null;
   @IsOptional() @IsString() @MaxLength(120) segment?: string | null;
+  /** Natureza do cliente (pública ou privada), registrada no contrato. */
+  @IsOptional() @IsIn(CLIENT_SECTORS) client_sector?: ClientSector | null;
   @IsOptional() @IsString() @MaxLength(120) commercial_origin?: string | null;
   @IsOptional() @IsBoolean() recurring?: boolean | null;
   /** Código da origem comercial (lista configurável nos parâmetros financeiros). */

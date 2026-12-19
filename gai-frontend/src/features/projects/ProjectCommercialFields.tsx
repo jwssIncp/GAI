@@ -4,7 +4,12 @@ import { FormField } from "@/components/base/FormField";
 import { MoneyInput } from "@/components/base/MoneyInput";
 import { usePermissions } from "@/features/auth/usePermissions";
 import { PaymentPlanFields } from "@/features/contracts/PaymentPlanFields";
-import { payerLabel, type Payer } from "@/features/contracts/contractsApi";
+import {
+  clientSectorLabel,
+  payerLabel,
+  type ClientSector,
+  type Payer,
+} from "@/features/contracts/contractsApi";
 import { SegmentInput } from "@/features/contracts/SegmentInput";
 import { financeSettingsApi } from "@/features/finance-settings/financeSettingsApi";
 import { formatMoney } from "@/utils/format";
@@ -66,6 +71,22 @@ export function ProjectCommercialFields({
             organizationId={organizationId}
             placeholder="Ex.: Saúde"
           />
+        </FormField>
+        <FormField label="Natureza do cliente" optional>
+          <select
+            className={projectSelectClass}
+            name="contract_client_sector"
+            defaultValue=""
+          >
+            <option value="">Não informada</option>
+            {(Object.keys(clientSectorLabel) as ClientSector[]).map(
+              (sector) => (
+                <option key={sector} value={sector}>
+                  {clientSectorLabel[sector]}
+                </option>
+              ),
+            )}
+          </select>
         </FormField>
         {origins.length ? (
           <FormField label="Origem" optional>

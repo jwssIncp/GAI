@@ -11,6 +11,7 @@ export type CommercialFilterKey =
   | "contract_to"
   | "segment"
   | "contract_state"
+  | "client_sector"
   | "service"
   | "assets_min"
   | "assets_max";
@@ -26,6 +27,7 @@ export const commercialUrlKeys = [
   "contract_to",
   "segment",
   "contract_state",
+  "client_sector",
   "service",
   "assets_min",
   "assets_max",
@@ -98,6 +100,8 @@ export function commercialFiltersFrom(
     const value = params.get(key)?.trim();
     if (value) out[key] = value;
   }
+  const sector = params.get("client_sector");
+  if (sector === "public" || sector === "private") out.client_sector = sector;
   for (const key of ["assets_min", "assets_max"] as const) {
     const value = positive(params.get(key));
     if (value) out[key] = value;

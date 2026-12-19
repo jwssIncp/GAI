@@ -5,6 +5,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/utils/cn";
 import type { ProjectStatus, ProjectType } from "@/types/api";
+import {
+  clientSectorLabel,
+  type ClientSector,
+} from "@/features/contracts/contractsApi";
 import { projectServiceOptions } from "./projectContractDraft";
 import { projectTypeLabels, projectSelectClass } from "./projectFields";
 import { projectStatuses } from "./projectSchemas";
@@ -49,6 +53,7 @@ const cuts: PeriodCut[] = ["prev", "today", "3m"];
 const moreKeys = [
   "segment",
   "contract_state",
+  "client_sector",
   "service",
   "contract_from",
   "contract_to",
@@ -310,6 +315,23 @@ export function PainelFilterBar({
                   ))}
                 </select>
               </Field>
+              <Field label="Natureza do cliente" htmlFor={`${id}-sector`}>
+                <select
+                  id={`${id}-sector`}
+                  className={projectSelectClass}
+                  value={value("client_sector")}
+                  onChange={(event) => set("client_sector", event.target.value)}
+                >
+                  <option value="">Todas</option>
+                  {(Object.keys(clientSectorLabel) as ClientSector[]).map(
+                    (sector) => (
+                      <option key={sector} value={sector}>
+                        {clientSectorLabel[sector]}
+                      </option>
+                    ),
+                  )}
+                </select>
+              </Field>
               <Field label="Contrato de" htmlFor={`${id}-from`}>
                 <Input
                   id={`${id}-from`}
@@ -362,10 +384,10 @@ export function PainelFilterBar({
               {companyField}
             </div>
           ) : null}
-          <Field label="Tipo" htmlFor={`${id}-type`}>
+          <Field label="Tipo de projeto" htmlFor={`${id}-type`}>
             <select
               id={`${id}-type`}
-              aria-label="Filtrar por tipo"
+              aria-label="Filtrar por tipo de projeto"
               className={projectSelectClass}
               value={value("project_type")}
               onChange={(event) => set("project_type", event.target.value)}

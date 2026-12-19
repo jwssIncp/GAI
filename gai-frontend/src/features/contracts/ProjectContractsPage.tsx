@@ -21,6 +21,8 @@ import {
   contractStatuses,
   paymentPlanFromForm,
   payerLabel,
+  clientSectorLabel,
+  type ClientSector,
   type Payer,
   type Contract,
   type ContractData,
@@ -95,6 +97,7 @@ function ContractsWorkspace({ p }: { p: number }) {
         currency: text("currency"),
         contracting_type: nullable("contracting_type"),
         segment: nullable("segment"),
+        client_sector: nullable("client_sector") as ClientSector | null,
         // Texto livre antigo: não aparece mais no formulário, mas é preservado como está.
         commercial_origin:
           modal === "create" ? null : (row?.data.commercial_origin ?? null),
@@ -452,6 +455,21 @@ function ContractFields({
           defaultValue={d?.segment ?? ""}
           organizationId={organizationId}
         />
+      </Field>
+      <Field label="Natureza do cliente">
+        <select
+          aria-label="Natureza do cliente"
+          className={inputClass}
+          name="client_sector"
+          defaultValue={d?.client_sector ?? ""}
+        >
+          <option value="">Não informada</option>
+          {(Object.keys(clientSectorLabel) as ClientSector[]).map((sector) => (
+            <option key={sector} value={sector}>
+              {clientSectorLabel[sector]}
+            </option>
+          ))}
+        </select>
       </Field>
       <Field label="Origem comercial">
         <select

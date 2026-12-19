@@ -501,6 +501,10 @@ describe("Project registration and management", () => {
       [...suggestions!.querySelectorAll("option")].map((o) => o.value),
     ).toEqual(["Governo", "Saúde"]);
     await userEvent.type(segment, "SAÚDE");
+    await userEvent.selectOptions(
+      screen.getByLabelText("Natureza do cliente"),
+      "public",
+    );
     await userEvent.type(
       screen.getByLabelText("Quantidade estimada de itens"),
       "1200",
@@ -528,6 +532,7 @@ describe("Project registration and management", () => {
       contracted_on: "2026-12-01",
       original_value: "48000.00",
       segment: "SAÚDE",
+      client_sector: "public",
       estimated_assets: 1200,
       services: ["Inventário", "CPC 27"],
       recurring: true,
@@ -554,6 +559,7 @@ describe("Project registration and management", () => {
           currency: "BRL",
           contracting_type: null,
           segment: "Saúde",
+          client_sector: "private",
           commercial_origin: null,
           commercial_origin_code: null,
           expenses_paid_by: "client",
@@ -589,6 +595,7 @@ describe("Project registration and management", () => {
       "Rascunho",
       "01/12/2026",
       "Saúde",
+      "Privada",
       "1.200",
       "3 parcelas: 50% · 30% · 20%",
       "Inventário, CPC 27, Cliente recorrente",

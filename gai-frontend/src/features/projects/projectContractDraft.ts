@@ -1,6 +1,7 @@
 import {
   paymentPlanFromForm,
   type ContractData,
+  type ClientSector,
   type Payer,
 } from "@/features/contracts/contractsApi";
 
@@ -35,6 +36,7 @@ export function contractDraftFromForm(
     original_value: nullable("contract_original_value"),
     contracting_type: null,
     segment: nullable("contract_segment"),
+    client_sector: nullable("contract_client_sector") as ClientSector | null,
     commercial_origin_code: nullable("contract_origin_code"),
     expenses_paid_by: nullable("contract_expenses_paid_by") as Payer | null,
     tags_paid_by: nullable("contract_tags_paid_by") as Payer | null,

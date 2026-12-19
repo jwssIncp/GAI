@@ -62,6 +62,10 @@ export class CommercialFilterQueryDto {
   @IsOptional()
   @Matches(UF)
   contract_state?: string;
+  /** Natureza do cliente registrada no contrato. */
+  @IsOptional()
+  @Matches(/^(public|private)$/)
+  client_sector?: string;
   @IsOptional()
   @Matches(/^(true|false)$/)
   recurring?: string;

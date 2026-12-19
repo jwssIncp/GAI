@@ -6,6 +6,7 @@ export const commercialFilterKeys = [
   "contract_status",
   "segment",
   "contract_state",
+  "client_sector",
   "recurring",
   "service",
   "assets_min",
@@ -20,6 +21,12 @@ export const contractStatuses: Record<string, string> = {
   archived: "Arquivado",
 };
 export type Payer = "client" | "company";
+/** Natureza do cliente contratante. */
+export type ClientSector = "public" | "private";
+export const clientSectorLabel: Record<ClientSector, string> = {
+  public: "Pública",
+  private: "Privada",
+};
 export const payerLabel: Record<Payer, string> = {
   client: "Cliente (reembolsável)",
   company: "Empresa (não reembolsável)",
@@ -71,6 +78,8 @@ export interface ContractData {
   currency: string;
   contracting_type: string | null;
   segment: string | null;
+  /** Natureza do cliente: pública ou privada. */
+  client_sector?: ClientSector | null;
   commercial_origin: string | null;
   /** Código da origem comercial (lista dos parâmetros financeiros). */
   commercial_origin_code?: string | null;

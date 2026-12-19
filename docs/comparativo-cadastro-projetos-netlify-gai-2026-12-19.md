@@ -280,3 +280,27 @@ SELECT COUNT(*) FROM projects WHERE company_id IS NULL;
 **Testes**
 - Backend: `test/unit/modules/contracts/segment-suggestions.spec.ts` e o caso novo em `test/integration/contracts/project-with-contract.e2e-spec.ts`, que cobre agrupamento, ordem, 403 e 401.
 - Frontend: 3 casos novos em `ProjectsPage.test.tsx`: resumo do contrato, projeto sem contrato, usuário sem permissão. Também foi acrescentada a verificação das sugestões no caso de criação com dados comerciais.
+
+## 9. R4 executada (19/12/2026)
+
+**Natureza do cliente no contrato**
+- Nova chave opcional `client_sector` em `project_contracts.data`, com os valores `public` ou `private`. É validada em `ContractDataDto` (`CLIENT_SECTORS`) e normalizada em `contract.policy.ts`, onde vazio vira nulo.
+- Como fica no JSON versionado, entra no histórico e nas versões do contrato, sem migration. Contratos antigos ficam "Não informada".
+- Na tela:
+  - select "Natureza do cliente" nos dados comerciais da criação do projeto e no formulário do contrato;
+  - linha no resumo do contrato na edição do projeto.
+
+**Filtro no Painel Geral**
+- Novo filtro `client_sector` em `commercial-filters`, com a mesma permissão dos demais (`commercial-indicators:read`). Vale para a lista, os indicadores e o dashboard.
+- Em "Mais filtros", o antigo "Tipo" virou "Tipo de projeto" (`project_type`), ao lado de "Natureza do cliente". O valor fica no endereço (`client_sector=public`).
+
+**Testes**
+- Backend:
+  - `contract-finance-fields.spec.ts`: validação e normalização;
+  - `project-with-contract.e2e-spec.ts`: gravação e recusa de valor inválido;
+  - `painel-geral-filters.e2e-spec.ts`: filtro, 400 e 403.
+- Frontend: `PainelFilterBar.test.tsx` (leitura do endereço e seleção) e `ProjectsPage.test.tsx` (envio na criação e exibição no resumo).
+
+**Não verificado aqui**
+- `painel-geral-filters.e2e-spec.ts` só roda em MySQL (a pasta `contracts` é ignorada na configuração SQLite) e não havia MySQL nem Docker nesta máquina. Ele fica para o CI.
+- No servidor local de navegador (SQLite), todos os filtros comerciais do Painel dão 500, inclusive os que já existiam (Segmento, UF), porque usam `JSON_UNQUOTE`/`DATE_FORMAT`. É anterior a esta mudança.

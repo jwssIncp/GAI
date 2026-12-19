@@ -120,4 +120,20 @@ describe('Contrato: forma de pagamento (doc 06 §7.2)', () => {
       'installments',
     ]);
   });
+
+  it('natureza do cliente: pública ou privada, vazia vira nula', async () => {
+    for (const client_sector of ['public', 'private', null]) {
+      const dto = plainToInstance(ContractDataDto, { ...base, client_sector });
+      expect(await validate(dto)).toHaveLength(0);
+      expect(normalizeContract(dto).client_sector).toBe(client_sector);
+    }
+    expect(normalizeContract(base).client_sector).toBeNull();
+    const bad = plainToInstance(ContractDataDto, {
+      ...base,
+      client_sector: 'publico',
+    });
+    expect((await validate(bad)).map((e) => e.property)).toEqual([
+      'client_sector',
+    ]);
+  });
 });
