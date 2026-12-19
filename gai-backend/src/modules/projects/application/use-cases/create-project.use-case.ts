@@ -14,6 +14,7 @@ import {
 } from '../../../organizations/domain/ports/organization.repository.port';
 import { CompaniesService } from '../../../companies/application/services/companies.service';
 import { Project } from '../../domain/entities/project';
+import { ProjectCodeCollisionError } from '../../domain/errors/project-code-collision.error';
 import { ProjectAuditOperation } from '../../domain/enums/project-audit-operation.enum';
 import { ProjectStatus } from '../../domain/enums/project-status.enum';
 import {
@@ -26,6 +27,14 @@ import {
   ProjectActorContext,
   ProjectScopeService,
 } from '../services/project-scope.service';
+
+/** Tentativas de gerar um código livre antes de desistir. */
+const MAX_CODE_ATTEMPTS = 3;
+
+/** Código do projeto: sempre gerado pelo sistema, nunca informado pelo usuário. */
+export function generateProjectCode(): string {
+  return `PRJ-${randomBytes(6).toString('hex').toUpperCase()}`;
+}
 
 @Injectable()
 export class CreateProjectUseCase {
@@ -76,6 +85,42 @@ export class CreateProjectUseCase {
       dto.planning_responsible_user_id,
     ]);
     const now = new Date();
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        return await this.createWithCode(
+          dto,
+          actor,
+          organizationId,
+          now,
+          generateProjectCode(),
+          transaction,
+        );
+      } catch (error) {
+        if (!(error instanceof ProjectCodeCollisionError)) throw error;
+        this.logger.warn({
+          operation: 'CREATE_PROJECT',
+          organizationId,
+          attempt,
+          result: 'CODE_COLLISION',
+        });
+        if (attempt >= MAX_CODE_ATTEMPTS)
+          throw new ConflictException({
+            code: 'PROJECT_CODE_GENERATION_FAILED',
+            message:
+              'Não foi possível gerar o código do projeto. Tente novamente.',
+          });
+      }
+    }
+  }
+
+  private async createWithCode(
+    dto: CreateProjectDto,
+    actor: ProjectActorContext,
+    organizationId: number,
+    now: Date,
+    code: string,
+    transaction: unknown,
+  ): Promise<ProjectResponseDto> {
     let project: Project;
     try {
       project = new Project({
@@ -83,7 +128,7 @@ export class CreateProjectUseCase {
         organizationId,
         companyId: dto.company_id,
         name: dto.name.trim(),
-        code: `PRJ-${randomBytes(6).toString('hex').toUpperCase()}`,
+        code,
         projectType: dto.project_type ?? null,
         responsibleUserId: dto.responsible_user_id ?? null,
         planningResponsibleUserId: dto.planning_responsible_user_id ?? null,

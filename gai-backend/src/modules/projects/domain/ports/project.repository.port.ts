@@ -46,7 +46,6 @@ export type ProjectStatusTransitionResult =
 
 export interface ProjectEditableFields {
   name?: string;
-  code?: string | null;
   projectType?: ProjectType | null;
   responsibleUserId?: number | null;
   planningResponsibleUserId?: number | null;

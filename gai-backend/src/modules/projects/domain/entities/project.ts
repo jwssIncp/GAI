@@ -137,7 +137,6 @@ export class Project {
 
   updateFields(fields: {
     name?: string;
-    code?: string | null;
     projectType?: ProjectType | null;
     responsibleUserId?: number | null;
     planningResponsibleUserId?: number | null;
@@ -159,9 +158,6 @@ export class Project {
 
     const changes: Record<string, { before: unknown; after: unknown }> = {};
 
-    this.applyChange(changes, 'code', fields.code, (value) => {
-      this.props.code = value;
-    });
     this.applyChange(changes, 'project_type', fields.projectType, (value) => {
       this.props.projectType = value;
     });

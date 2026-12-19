@@ -141,7 +141,6 @@ export class UpdateProjectUseCase {
   private toEditableFields(
     project: {
       name: string;
-      code: string | null;
       projectType:
         | import('../../domain/enums/project-type.enum').ProjectType
         | null;
@@ -155,7 +154,6 @@ export class UpdateProjectUseCase {
     changes: Record<string, { before: unknown; after: unknown }>,
   ): ProjectEditableFields {
     return {
-      ...(changes.code ? { code: project.code } : {}),
       ...(changes.project_type ? { projectType: project.projectType } : {}),
       ...(changes.responsible_user_id
         ? { responsibleUserId: project.responsibleUserId }

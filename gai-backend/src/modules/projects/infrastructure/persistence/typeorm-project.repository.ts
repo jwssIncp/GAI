@@ -40,6 +40,7 @@ import { OrganizationEntity } from '../../../organizations/infrastructure/persis
 import { UserEntity } from '../../../auth/infrastructure/persistence/user.entity';
 import { ProjectStatus } from '../../domain/enums/project-status.enum';
 import { Project } from '../../domain/entities/project';
+import { ProjectCodeCollisionError } from '../../domain/errors/project-code-collision.error';
 import {
   ListProjectsParams,
   ProjectAuditEntry,
@@ -218,7 +219,6 @@ export class TypeOrmProjectRepository implements ProjectRepository {
             updatedAt: params.expectedUpdatedAt,
           },
           {
-            ...(fields.code !== undefined ? { code: fields.code } : {}),
             ...(fields.projectType !== undefined
               ? { projectType: fields.projectType }
               : {}),
@@ -703,16 +703,7 @@ export class TypeOrmProjectRepository implements ProjectRepository {
       (detail.code === 'SQLITE_CONSTRAINT' &&
         detail.message?.includes('projects.organization_id, projects.code'))
     )
-      throw new ConflictException({
-        code: 'PROJECT_CODE_ALREADY_EXISTS',
-        message: 'Este código já está em uso na organização.',
-        details: [
-          {
-            field: 'code',
-            message: 'Informe um código único nesta organização.',
-          },
-        ],
-      });
+      throw new ProjectCodeCollisionError();
     throw error;
   }
 

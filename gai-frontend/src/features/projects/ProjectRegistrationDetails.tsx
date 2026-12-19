@@ -180,6 +180,8 @@ const operationLabels: Record<string, string> = {
   FINISH: "Finalização",
   CANCEL: "Cancelamento",
   ARCHIVE: "Arquivamento",
+  DEACTIVATE: "Desativação",
+  REACTIVATE: "Reativação",
 };
 const fieldLabels: Record<string, string> = {
   project_id: "Projeto",

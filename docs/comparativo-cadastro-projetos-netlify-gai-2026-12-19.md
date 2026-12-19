@@ -1,0 +1,260 @@
+# Cadastro e edição de projetos: Netlify × GAI
+
+Data: 19/12/2026. Só análise; nada implementado.
+
+**Fontes**
+- Netlify: deploy `deploy-6b1c70120e8346b6c0f104d7.zip`, arquivo `paineis/painel_projetos_inventario_ativos.html`. O modal "Novo/Editar projeto" está nas linhas 1218-1410, a lógica em 3420-3700 e a forma de pagamento em 6858-6905. As regras usadas pelo Fluxo de Caixa estão em `paineis/fluxo_caixa.html`.
+- GAI: branch `feat/visual-netlify` (até `645dd690`), módulos `projects` e `contracts` do backend, e `features/projects` do frontend.
+- Complementa `cadastro-projeto-simplificado-2026-12-14.md`, cujas decisões 1 a 3 já foram implementadas (tela única, janela lateral, dados comerciais na criação). As decisões já tomadas lá não são reabertas aqui.
+
+---
+
+## 1. Campos do Netlify (modal "Novo projeto" / "Editar projeto")
+
+Os dados ficam num único objeto JSON por projeto, gravado no `localStorage` e no armazenamento compartilhado (`projetos-inventario-v1`). Não há banco, chave estrangeira nem permissão por campo. Criação e edição usam o mesmo modal; na edição aparece também o botão **Excluir projeto** (exclusão física, com `confirm()`).
+
+| # | Label | Chave | Tipo / controle | Obrig. | Comportamento |
+|---|---|---|---|---|---|
+| 1 | Nome do projeto | `projeto` | texto | **sim** | Sem unicidade. Após salvar, `padronizarHomonimos()` **renomeia** projetos com o mesmo nome para `NOME AAAA_N` e move lançamentos de outras abas |
+| 2 | Empresa | `empresa` | texto + sugestões | não | Salvo em MAIÚSCULAS; só serve para agrupar |
+| 3 | Ano | `ano` | número 2010-2100 | **sim** | Padrão: ano atual. Duplica o ano da data do contrato |
+| 4 | Segmento | `segmento` | texto + sugestões | **sim** | Salvo em MAIÚSCULAS ("SAUDE" e "SAÚDE" viram dois) |
+| 5 | UF | `uf` | texto, 2 caracteres | não | Sem lista de UFs |
+| 6 | Tipo | `tipo` | Privado / Público | não | Padrão Privado. Natureza do **cliente**, não do serviço |
+| 7 | Origem | `origem` | Em branco, Recorrente, Inbound, Outbound Novo, Diretoria | não | Define a % da comissão comercial no Fluxo de Caixa (4/6/8/4%) |
+| 8 | Comissão parceiro | `comissaoParceiro` | Em branco / Sim / Não | não | "Sim" abre o nome do parceiro (obrigatório), a empresa e o %. Ao salvar, grava em `comissoes_v1` com previsão = contrato + 3 meses |
+| 9 | Local da vistoria | `localVistoria` | texto "Cidade/UF" | não | |
+| 10 | Data do contrato | `dataContrato` | data | não | |
+| 11 | Valor do contrato | `valorContrato` | moeda R$ com máscara | **sim** | Aceita zero |
+| 12 | Início do inventário | `dataInventarioInicio` | data | não | Período **real** de campo; gera "Dias em campo". Sem validação início ≤ fim |
+| 13 | Fim do inventário | `dataInventarioFim` | data | não | |
+| 14 | Data de conclusão | `conclusao` | data | não | **Define o status**: vazio = Em aberto, preenchido = Concluído |
+| 15 | Motivo (se em aberto) | `motivoAberto` | Planejamento campo, Campo, Conciliação/Avaliação, Cliente/Saneamento, Laudo minuta, Laudo final | não | Também editável na lista |
+| 16 | Qtde de itens no contrato | `qtdeItensContrato` | número | não | |
+| 17 | Custo por placa | `custoPorPlaca` | calculado, só leitura | — | Valor ÷ itens, **gravado** no registro |
+| 18 | Despesas por conta de | `despesasCliente` | Cliente / Investor | não | "Investor" ativa o "Orçado Despesas" (20% do valor) |
+| 19 | Plaqueta por conta de | `plaquetaPor` | Investor / Cliente | não | |
+| 20 | Forma de pagamento | `formaPgtoParcelas`, `formaPgtoPcts[]` | parcelas 1-24 e % por parcela | não | Sugestão automática: 100 / 50-50 / 50-30-20 / 50% e o resto dividido. Mostra a soma em vermelho se ≠ 100%, mas **salva mesmo assim** |
+| 21 | Serviços e conformidade | `vistoria`, `inventario`, `conciliacao`, `cpc27`, `cpc46`, `cpc01` | checkboxes | não | |
+| 22 | Cliente recorrente | `recorrente` | checkbox | não | Independe da Origem "Recorrente" |
+| 23 | Endereços | `enderecos[]` | lista unidade / endereço / qtde de itens | não | Texto livre por linha, dentro do projeto |
+| 24 | Responsável pelo lançamento | `autor` | texto | não | Nome digitado |
+| 25 | Aditivo de 30 dias: valor adicional | `valorAdicional` | moeda | não | Soma ao valor do contrato nos indicadores |
+| 26 | Aditivo: data do lançamento | `dataAdicional` | data | não | |
+| 27 | Aditivo: parcelas | `parcelasAdicional` | número 1-24 | não | 1ª parcela 30 dias após a data |
+| — | (oculto) | `id`, `cadastradoEm` | gerados | — | `cadastradoEm` é a base das parcelas quando não há data do contrato |
+
+**Comportamentos implícitos do Netlify**
+- A 1ª parcela do contrato vence 30 dias depois da data do contrato. Para projetos cadastrados até 01/10/2026 vence na própria data; sem data do contrato, 30 dias após o cadastro.
+- Edição na própria célula da lista. Campos de gestão que **não estão no modal**: `valorJusto`, `qtdeItensLocalizados`, `qtdeMesesOrcado`, `despesasNaoReemb`, `orcInvManual`, `orcDespManual`, `motivoAberto`.
+
+---
+
+## 2. Onde ficam esses dados no GAI
+
+Padrões do GAI que balizam este relatório:
+- colunas em inglês e snake_case, FK com sufixo `_id`, enums em minúsculas gravados como `VARCHAR`;
+- `organization_id` em toda tabela, `created_by_id`/`updated_by_id`, soft delete, auditoria por campo;
+- concorrência por `expected_updated_at`;
+- datas civis `DATE`;
+- dados comerciais versionados no contrato (`project_contracts.data` JSON + `project_contract_versions`);
+- tipos portáveis entre SQLite (testes) e MySQL (produção).
+
+**`projects`**: `name`, `company_id` (FK obrigatória na API), `code` (gerado `PRJ-` + 12 hex, único por organização), `project_type` (inventory, valuation, inventory_valuation, reconciliation, regularization, other), `responsible_user_id`, `planning_responsible_user_id`, `description`, `planning_notes`, `start_date`/`end_date` (previstos; término ≥ início), `status` (draft → active → paused/finished/cancelled → archived), `finished_at` (pela transição `finish`) e `settings`/`metadata` (JSON, só API).
+
+**`project_contracts.data`**: `number`, `contracted_on`, `starts_on`/`ends_on`, `original_value` (decimal em string) e `currency`; `segment`, `commercial_origin_code` (lista dos parâmetros financeiros), `recurring`, `expenses_paid_by` e `tags_paid_by` (client/company), `payment_plan` (`equal` | `percentages`, 1-60 parcelas, % somando 100 obrigatoriamente), `services[]`, `estimated_assets`, `scope`, `commercial_terms` e `status`. Valores derivados: `current_value`, `current_ends_on`, `company_state`. Aditivos ficam em `project_contract_amendments` (valor, prazo, escopo).
+
+**Outras tabelas**
+- `companies` (cadastro completo com UF e endereço);
+- `company_units` e `project_units` (vínculo do projeto com unidades da empresa, no Resumo);
+- `commissions` (parceiro, %, previsão e pagamento);
+- `project_audit_logs`.
+
+---
+
+## 3. Comparação
+
+### 3.1 Equivalentes (existem nos dois)
+
+| Netlify | GAI | Diferenças |
+|---|---|---|
+| Nome do projeto* | `projects.name`* | GAI: 2-255 caracteres, trim, sem renomeação automática; a unicidade fica no `code` |
+| Empresa (texto) | `projects.company_id`* → `companies` | GAI: FK obrigatória a empresa **ativa**, fixa após a criação, com atalho "+ Nova empresa". Melhor que o Netlify |
+| Origem | `data.commercial_origin_code` | GAI: lista parametrizável (finance-settings) com os mesmos 4 valores padrão. Equivalente |
+| Data do contrato | `data.contracted_on` | Equivalente |
+| Valor do contrato* | `data.original_value` | GAI: **opcional** na criação; obrigatório só para o contrato nascer `active`. Moeda BRL/USD/EUR |
+| Segmento* | `data.segment` | GAI: **opcional**, texto livre até 120, **sem sugestões** |
+| Qtde de itens no contrato | `data.estimated_assets` | Equivalente |
+| Custo por placa | dica "Valor por item" | GAI calcula na tela e **não grava**. Correto |
+| Despesas por conta de | `data.expenses_paid_by` | "Investor" no Netlify é "Empresa (não reembolsável)" no GAI |
+| Plaqueta por conta de | `data.tags_paid_by` | Idem |
+| Forma de pagamento | `data.payment_plan` | GAI: modo iguais/percentuais, até 60 parcelas, soma 100% **obrigatória**. Sem sugestão 50/30/20 |
+| Serviços e conformidade | `data.services[]` | Mesmos 6 itens |
+| Cliente recorrente | `data.recurring` | Equivalente. Nos dois sistemas fica independente da origem "Recorrente" |
+| Aditivo (valor, data, parcelas) | `project_contract_amendments` | GAI: aditivo versionado com tipo, motivo e valor vigente, na aba Contratos e não no cadastro. Melhor que o Netlify |
+| Comissão parceiro | `commissions` | GAI: módulo próprio, **não ligado ao cadastro** |
+| Data de conclusão | `projects.finished_at` | GAI: gravado pela ação "Finalizar", que bloqueia com operações abertas. Não é campo digitado |
+| Início/fim do inventário | **parcial**: `start_date`/`end_date` | **Semântica diferente**: no Netlify é o período *real* de campo; no GAI são datas *previstas* do projeto, que também viram a vigência do contrato na criação (ver 3.4) |
+| Responsável pelo lançamento | `created_by_id` + auditoria | GAI: automático, pelo usuário logado |
+| Endereços | `company_units` + `project_units` | GAI: unidades cadastradas na empresa e vinculadas no Resumo, sem qtde de itens por unidade |
+| UF | `data.company_state` (derivado) / `companies.state` | GAI: vem da empresa, não é digitado |
+| Ano | derivado de `contracted_on` | Filtros do Painel usam `contract_year` |
+| Excluir projeto | Cancelar / Arquivar (soft delete) | GAI não tem exclusão física. Correto |
+
+### 3.2 No Netlify e ausentes no GAI
+
+| Campo | Avaliação |
+|---|---|
+| **Tipo Privado/Público** | Ausente. Pior: o filtro "Tipo" do Painel Geral (`PainelFilterBar.tsx:365`), que imita o filtro do Netlify, usa `project_type`, que é outro conceito. **Recomendado** (R4) |
+| Local da vistoria | Coberto pelas unidades vinculadas; não precisa de campo |
+| Motivo (se em aberto) | Já decidido não trazer (doc de 14/12, decisão 4): a situação vem das etapas |
+| Qtde de itens por endereço | Sem equivalente em `project_units`. Baixo valor; a estimativa fica no contrato |
+| Comissão de parceiro no cadastro | Ausente no fluxo de criação. **Recomendado em forma leve** (R6) |
+| Sugestão de percentuais 50/30/20 | Ausente. Não trazer (R8 descartada) |
+| Ano / UF digitados | Não trazer (derivados) |
+
+### 3.3 No GAI e ausentes no Netlify
+
+`code`, `project_type` (natureza do serviço), responsável pelo projeto, responsável pelo planejamento, observações de planejamento, descrição, ciclo de vida completo com permissões por ação, número e moeda do contrato, vigência do contrato, escopo e condições comerciais, versões e aditivos do contrato, unidades estruturadas, auditoria por campo, controle de concorrência, multi-organização. Todos se mantêm.
+
+### 3.4 Diferenças de comportamento que merecem atenção
+
+1. **Edição comercial.** No Netlify tudo se edita no mesmo modal. No GAI a edição do projeto mostra só o link "Abrir contratos do projeto". Isso é correto (o contrato tem versão e motivo), mas o usuário perde a visão do contrato. O doc de 14/12 previa "o resumo do contrato com o link"; foi implementado só o link (R1).
+2. **Segmento sem sugestões.** No Netlify ele é a principal dimensão de agrupamento, e o Painel do GAI já filtra por ele. Texto livre sem sugestões fragmenta os valores ("Saúde", "SAUDE", "saúde") e estraga filtros e indicadores (R2).
+3. **Datas previstas viram vigência do contrato.** Em `project-with-contract.ts`, `starts_on`/`ends_on` herdam `start_date`/`end_date`, que são previsões de execução do projeto. Na prática, vigência contratual e período de campo raramente coincidem (R5).
+4. **Obrigatoriedade.** No Netlify, Segmento e Valor são obrigatórios. No GAI os dois são opcionais: o projeto nasce rascunho e o contrato vira `active` só com data, vigência e valor. **Manter assim**: o rascunho existe para isso. O que falta é deixar claro, no Resumo, o que impede o contrato de ficar ativo (coberto por R1).
+5. **Recorrente × Origem "Recorrente".** São campos independentes nos dois sistemas e podem se contradizer (R7).
+
+### 3.5 Problemas encontrados no próprio GAI
+
+| # | Problema | Onde |
+|---|---|---|
+| a | A colisão do código gerado devolve "Informe um código único", mas o usuário não informa mais o código, e não há nova tentativa | `typeorm-project.repository.ts:699-715`, `create-project.use-case.ts:86` |
+| b | `Project.updateFields` ainda aceita `code`, embora nenhum caminho o envie | `domain/entities/project.ts` |
+| c | `projects.company_id` é NULL no banco e obrigatório na API | migration `1740700000001` |
+| d | O histórico do cadastro não tem rótulo para DEACTIVATE/REACTIVATE | `ProjectRegistrationDetails.tsx:174-183` |
+| e | `commercial_origin` (texto livre) existe no contrato, mas a UI usa só `commercial_origin_code`. *Conferido depois: é a origem dos contratos antigos, exibida como "Origem registrada anteriormente" quando não há código; contratos novos a gravam vazia. Não é problema.* | `contract.dto.ts`, `ProjectContractsPage.tsx:464` |
+| f | O doc de 14/12 (§5) ainda põe "código" em "Mais detalhes" | `docs/cadastro-projeto-simplificado-2026-12-14.md` |
+
+---
+
+## 4. Recomendações
+
+### Prioridade 1: alto valor, baixa complexidade
+
+**R1. Resumo do contrato na edição do projeto (só leitura)**
+- Na janela "Editar projeto", trocar o link solto por um bloco "Dados comerciais" com: número, situação do contrato, data, valor vigente (`current_value`), origem, segmento, serviços e forma de pagamento resumida, mais "Abrir contratos do projeto".
+- Se o contrato estiver em rascunho, listar o que falta para ativar (data, vigência, valor), usando a mesma regra de `contract.policy.ts`.
+- Sem contrato: botão "Adicionar dados comerciais", que abre a aba Contratos.
+- Com essa leitura em um lugar só, o usuário não precisa de edição comercial no projeto. A versão e o motivo continuam só no contrato.
+- Sem mudança de banco. Os dados já vêm no resumo `contract` da listagem; na edição basta reutilizar o endpoint de contratos do projeto. Exige `contracts:read`; sem a permissão, o bloco não aparece.
+
+**R2. Sugestões de Segmento**
+- `GET /projects/creation-options?resource=segments` (ou junto de `/organization-overview/filter-options`, que já existe) devolve os segmentos distintos dos contratos da organização. Agrupa sem diferenciar maiúsculas e acentos e devolve a grafia mais usada.
+- No formulário, um campo com sugestões (combobox no padrão de `ProjectRegistrationSelect`) que **aceita valor novo**.
+- Não forçar maiúsculas: é legado do Netlify.
+- Sem tabela nova. Se no futuro a lista precisar de curadoria, o lugar natural é `finance-settings`, ao lado das origens; agora não é necessário.
+
+**R3. Correções de higiene (3.5)**
+- a: gerar o código com até 3 tentativas antes de falhar e trocar a mensagem para "Não foi possível gerar o código do projeto. Tente novamente."
+- b: remover `code` de `updateFields`.
+- c: migration `company_id NOT NULL`, depois de confirmar que não há nulos em produção. Usar `TableColumn`/`changeColumn` portável e testar em SQLite e MySQL. Se houver projetos antigos sem empresa, adiar e registrar.
+- d: rótulos "Desativado" / "Reativado" no histórico.
+- e: preencher `commercial_origin` no servidor com o rótulo da origem escolhida, ou parar de expô-lo no DTO. Recomendo a primeira opção: guarda o nome vigente no histórico do contrato.
+- f: atualizar o doc de 14/12.
+
+### Prioridade 2: valor médio
+
+**R4. Natureza do cliente: pública ou privada, no contrato** *(decidido em 19/12: fica no contrato)*
+- Nova chave em `project_contracts.data`: `client_sector`, opcional, com os valores `public` ou `private`. Validar com `@IsOptional() @IsIn(['public','private'])` no `ContractDataDto` e normalizar em `contract.policy.ts`; vazio vira `null`.
+- Por ficar no JSON versionado do contrato, entra no histórico e nas versões sem migration de banco.
+- Na tela:
+  - "Dados comerciais" da criação e formulário do contrato: select "Natureza do cliente: Não informada / Pública / Privada";
+  - resumo do contrato na edição do projeto (R1).
+- No Painel Geral, o filtro "Tipo" vira dois selects:
+  - "Tipo de projeto" (`project_type`);
+  - "Natureza do cliente", com o novo filtro `client_sector` em `commercial-filters.ts`, ao lado de `segment`.
+  
+  Isso corrige a troca de conceito descrita no 3.2. O filtro lê o JSON da mesma forma que os filtros comerciais existentes, que já funcionam em SQLite e MySQL.
+- Contratos existentes ficam sem valor ("Não informada"). Não inferir a natureza pelo CNPJ.
+
+**R5. Separar vigência contratual de datas do projeto**
+- Na seção "Dados comerciais" da criação, mostrar "Vigência do contrato", com início e fim **pré-preenchidos** pelas datas previstas do projeto e editáveis. Hoje são copiadas sem o usuário ver.
+- É uma mudança só de tela e DTO: `ProjectContractDraftDto` passa a aceitar `starts_on`/`ends_on`, e o default continua sendo as datas previstas.
+- O período **real** de campo (Início/Fim do inventário do Netlify) não deve virar campo do projeto: deve vir do cronograma e da coordenação de campo (`inventory-schedule`, `field-coordination`), onde a execução é registrada. Se a métrica "Dias em campo" for necessária no Painel, ela é calculada de lá, não digitada.
+
+**R6. Comissão de parceiro a partir do cadastro, sem campo no projeto**
+- Depois de criar o projeto com contrato, se o usuário tiver `commissions:create` (ou a permissão equivalente), o aviso de sucesso e o Resumo oferecem "Registrar comissão de parceiro". O link abre Comissões já com projeto, contrato e valor preenchidos.
+- Mantém um só lugar para comissões (parceiro, %, previsão, pagamento) e recupera o "não esquecer" do Netlify sem duplicar regras.
+- *(Decidido em 19/12: não existe regra de previsão.)* A previsão de pagamento da comissão (`expected_payment_on`) fica **vazia** e é informada à mão em Comissões. Não trazer o "contrato + 3 meses" do Netlify.
+
+**R7. Recorrente coerente com a origem**
+- Ao escolher a origem `recurring`, marcar "Cliente recorrente" automaticamente; o usuário pode desmarcar.
+- Só regra de tela, sem mudança de banco nem de validação.
+
+### Prioridade 3: opcional
+
+**R8. Sugestão de percentuais na forma de pagamento: descartada** *(decidido em 19/12: não é prática da empresa)*
+- A forma de pagamento continua como está, sem a sugestão 50/30/20 do Netlify.
+
+**R9. Unidades na criação**
+- Se a empresa já tiver unidades, oferecer na criação um multi-select "Unidades atendidas", gravado em `project_units` na mesma transação.
+- Hoje o usuário faz isso no Resumo logo depois de criar, então o ganho é pequeno. Só implementar se a equipe pedir.
+
+### Não trazer do Netlify
+
+| Item | Motivo |
+|---|---|
+| Ano digitado | Derivado de `contracted_on` |
+| UF e Local da vistoria em texto | Vêm da empresa e das unidades |
+| Endereços como lista livre dentro do projeto | Duplicam `company_units` sem cadastro nem auditoria |
+| Data de conclusão digitada / status pela data | O ciclo de vida tem regras e bloqueios |
+| Motivo (se em aberto) | Já decidido em 14/12 |
+| Responsável pelo lançamento | `created_by_id` + auditoria |
+| Custo por placa gravado | Valor derivado; calcular na leitura |
+| Renomear homônimos (`NOME AAAA_N`) | O `code` identifica; renomear quebra referências |
+| Exclusão física | Cancelar e arquivar preservam histórico |
+| MAIÚSCULAS forçadas | Normalizar na comparação (R2), não no dado |
+| Segmento e Valor obrigatórios na criação | O rascunho permite cadastrar antes de fechar o comercial |
+| Soma dos percentuais ≠ 100% aceita | O GAI já recusa; manter |
+| Aditivo "30 dias" no cadastro | Aditivos versionados do contrato |
+| Campos de gestão editados na célula (valor justo, itens localizados, meses orçados, orçados manuais, despesas não reembolsáveis) | Fora do escopo do cadastro; tratados em `analise-aba-projetos-netlify-2026-11-23.md` §2.1 |
+
+---
+
+## 5. Ordem sugerida
+
+1. **R3** (higiene): um PR pequeno com testes.
+2. **R1 + R2**: um PR de "Cadastro de projetos: visão comercial na edição e sugestões de segmento".
+3. **R4**: chave nova no contrato, formulários e filtro do Painel, sem migration.
+4. **R5, R6, R7**: ajustes de tela, que podem ir juntos.
+5. R9 só sob demanda. R8 foi descartada.
+
+## 6. Decisões (19/12/2026)
+
+| Item | Decisão |
+|---|---|
+| R4 | Natureza pública/privada fica **no contrato** (`data.client_sector`) |
+| R6 | Não há regra para a previsão da comissão: o campo fica vazio e é preenchido à mão |
+| R8 | Descartada: a sugestão de percentuais não é prática da empresa |
+
+## 7. R3 executada (19/12/2026)
+
+| Item | Resultado |
+|---|---|
+| a | **Feito.** O repositório transforma a colisão do índice `uq_projects_organization_code` em `ProjectCodeCollisionError` (domínio). `CreateProjectUseCase` gera outro código e tenta até 3 vezes; depois devolve 409 `PROJECT_CODE_GENERATION_FAILED`, "Não foi possível gerar o código do projeto. Tente novamente.". O erro `PROJECT_CODE_ALREADY_EXISTS` deixou de existir. Testes em `test/unit/modules/projects/create-project.use-case.spec.ts` |
+| b | **Feito.** `code` saiu de `Project.updateFields`, de `ProjectEditableFields` e do `update` do repositório |
+| c | **Adiado.** Ver abaixo |
+| d | **Feito.** "Desativação" e "Reativação" no histórico do cadastro |
+| e | **Sem mudança.** O campo é legado e está correto (ver 3.5) |
+| f | **Feito.** Doc de 14/12 atualizado |
+
+**Por que (c) foi adiado.**
+- A migration precisa falhar se houver projetos sem empresa, no padrão de `1794300000001-harden-field-agent-identity.ts`. Não dá para saber daqui se a base de homologação ou produção tem projetos anteriores à `1740700000001` sem empresa; se tiver, o deploy para.
+- Uns 15 arquivos de teste de integração criam projetos sem `companyId` e teriam de ser ajustados.
+
+Fazer quando alguém confirmar na base que a consulta abaixo devolve zero:
+
+```sql
+SELECT COUNT(*) FROM projects WHERE company_id IS NULL;
+```
