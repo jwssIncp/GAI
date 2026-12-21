@@ -19,7 +19,12 @@ const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   createWithContract: vi.fn(),
   get: vi.fn(),
-  update: vi.fn(),
+  updateRegistration: vi.fn(),
+  projectUnits: vi.fn(),
+  partners: vi.fn(),
+  commissionsList: vi.fn(),
+  createPartner: vi.fn(),
+  createCommission: vi.fn(),
   options: vi.fn(),
   organizationsList: vi.fn(),
   organizationGet: vi.fn(),
@@ -50,7 +55,7 @@ vi.mock("@/api/endpoints", () => ({
     create: mocks.create,
     createWithContract: mocks.createWithContract,
     get: mocks.get,
-    update: mocks.update,
+    updateRegistration: mocks.updateRegistration,
     options: mocks.options,
   },
   organizationsApi: {
@@ -58,7 +63,24 @@ vi.mock("@/api/endpoints", () => ({
     get: mocks.organizationGet,
   },
   companyUnitsApi: { list: mocks.companyUnits },
+  projectUnitsApi: { list: mocks.projectUnits },
 }));
+vi.mock("@/features/commissions/commissionsApi", async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import("@/features/commissions/commissionsApi")
+    >();
+  return {
+    ...actual,
+    commissionsApi: {
+      ...actual.commissionsApi,
+      list: mocks.commissionsList,
+      partners: mocks.partners,
+      createPartner: mocks.createPartner,
+      create: mocks.createCommission,
+    },
+  };
+});
 vi.mock("@/features/contracts/contractsApi", async (importOriginal) => {
   const actual =
     await importOriginal<typeof import("@/features/contracts/contractsApi")>();
@@ -139,12 +161,9 @@ function renderPage(initial = "/app/projects/new", sessionUser = user) {
   );
   return router;
 }
-async function fillGeneral() {
+async function fillGeneral(company = "Empresa") {
   await screen.findByRole("option", { name: "Empresa Alpha" });
-  await userEvent.selectOptions(
-    screen.getByLabelText("Empresa contratante"),
-    "3",
-  );
+  await userEvent.selectOptions(screen.getByLabelText(company), "3");
   await userEvent.type(
     screen.getByLabelText("Nome do projeto"),
     "  Projeto Novo  ",
@@ -153,6 +172,31 @@ async function fillGeneral() {
 async function openDetails() {
   await userEvent.click(screen.getByRole("button", { name: /Mais detalhes/ }));
 }
+/** Obrigatórios do Netlify quando há dados comerciais: segmento e valor (o ano vem preenchido). */
+async function fillCommercial() {
+  await userEvent.type(screen.getByLabelText("Segmento"), "Saúde");
+  await userEvent.type(
+    screen.getByLabelText("Valor do contrato (R$)"),
+    "48.000,00",
+  );
+}
+const grant = (base: CurrentUser, keys: string[]): CurrentUser => ({
+  ...base,
+  permissions: [
+    ...(base.permissions ?? []),
+    ...keys.map((key) => ({ key, scope: "ORGANIZATION" as const })),
+  ],
+});
+const unit = (id: number, name: string, code: string | null = null) => ({
+  id,
+  organization_id: 1,
+  company_id: 3,
+  name,
+  code,
+  status: "active",
+  created_at: "2026-01-01T00:00:00.000Z",
+  updated_at: "2026-01-01T00:00:00.000Z",
+});
 const contractFixture = {
   id: 7,
   projectId: 10,
@@ -160,9 +204,13 @@ const contractFixture = {
   data: {
     number: "CT-2026-01",
     company_id: 3,
+    year: 2026,
+    state: "MG",
+    survey_location: "Belo Horizonte/MG",
+    partner_commission: "no",
     contracted_on: "2026-12-01",
-    starts_on: null,
-    ends_on: null,
+    starts_on: "2026-12-01",
+    ends_on: "2027-06-30",
     original_value: "48000.00",
     current_value: "50000.00",
     currency: "BRL",
@@ -183,29 +231,25 @@ const contractFixture = {
     estimated_assets: 1200,
     scope: null,
     commercial_terms: null,
-    status: "draft",
-    current_ends_on: null,
+    status: "active",
+    current_ends_on: "2027-06-30",
     current_scope: null,
     company_name: "Empresa Alpha",
     company_state: "MG",
   },
 };
-const withContracts: CurrentUser = {
-  ...user,
-  permissions: [
-    ...permissions,
-    ...["contracts:read", "contracts:edit"].map((key) => ({
-      key,
-      scope: "ORGANIZATION" as const,
-    })),
-  ],
-};
+const withContracts = grant(user, ["contracts:read", "contracts:edit"]);
 describe("Project registration and management", () => {
   beforeEach(() => {
     userEvent = baseUserEvent.setup({ delay: null });
     vi.clearAllMocks();
     mocks.contractsList.mockResolvedValue([]);
     mocks.segmentOptions.mockResolvedValue(["Governo", "Saúde"]);
+    mocks.projectUnits.mockResolvedValue({ items: [] });
+    mocks.partners.mockResolvedValue([]);
+    mocks.commissionsList.mockResolvedValue({ items: [] });
+    mocks.createPartner.mockResolvedValue({ id: 31, label: "Ana" });
+    mocks.createCommission.mockResolvedValue({ id: 41 });
     vi.stubGlobal("AbortController", function () {
       return transferableAbortController();
     });
@@ -247,19 +291,65 @@ describe("Project registration and management", () => {
     mocks.create.mockResolvedValue(project);
     mocks.createWithContract.mockResolvedValue({ project, contract_id: 5 });
     mocks.get.mockResolvedValue(project);
-    mocks.update.mockResolvedValue(project);
+    mocks.updateRegistration.mockResolvedValue({ project, contract_id: null });
   });
-  it("escolhe as unidades atendidas já na criação", async () => {
-    const unit = (id: number, name: string, code: string | null = null) => ({
-      id,
-      organization_id: 1,
-      company_id: 3,
-      name,
-      code,
-      status: "active",
-      created_at: "2026-01-01T00:00:00.000Z",
-      updated_at: "2026-01-01T00:00:00.000Z",
+  it("mostra os campos na mesma sequência do cadastro do Netlify", async () => {
+    mocks.financeOverview.mockResolvedValue({
+      current: {
+        values: {
+          commercial_origins: [
+            { code: "recurring", label: "Recorrente", commission_pct: "4.00" },
+          ],
+        },
+      },
     });
+    renderPage(
+      "/app/projects/new",
+      grant(withContracts, ["finance-settings:read"]),
+    );
+    await screen.findByLabelText("Origem");
+    const form = screen.getByRole("form", { name: "Novo projeto" });
+    const expected = [
+      "Nome do projeto",
+      "Empresa",
+      "Ano",
+      "Segmento",
+      "UF",
+      "Tipo",
+      "Origem",
+      "Comissão parceiro",
+      "Local da vistoria",
+      "Data do contrato",
+      "Valor do contrato (R$)",
+      "Início do inventário",
+      "Fim do inventário",
+      "Data de conclusão",
+      "Motivo (se em aberto)",
+      "Qtde de itens no contrato",
+      "Custo por placa (R$)",
+      "Despesas por conta de",
+      "Plaqueta por conta de",
+      "Forma de pagamento",
+      "Serviços e conformidade",
+      "Responsável pelo lançamento",
+      "Aditivo — 30 dias",
+      "Mais detalhes",
+    ];
+    const shown = [
+      ...form.querySelectorAll("label, legend, h3, button span.font-semibold"),
+    ]
+      .map((node) => node.textContent?.trim() ?? "")
+      .filter((text) => expected.includes(text));
+    expect(shown).toEqual(expected);
+    // Responsável pelo lançamento: o usuário logado, sem digitação.
+    expect(screen.getByLabelText("Responsável pelo lançamento")).toHaveValue(
+      "operador",
+    );
+    expect(screen.getByLabelText("Ano")).toHaveValue(new Date().getFullYear());
+    expect(screen.getByLabelText("Tipo")).toHaveValue("private");
+    expect(screen.queryByLabelText("Código do projeto")).toBeNull();
+  });
+  it("escolhe os endereços (unidades da empresa e qtde de itens) já na criação", async () => {
     mocks.companyUnits.mockResolvedValue({
       items: [unit(21, "Matriz", "MTZ"), unit(22, "Filial Norte")],
       page: 1,
@@ -267,54 +357,47 @@ describe("Project registration and management", () => {
       total_items: 2,
       total_pages: 1,
     });
-    renderPage("/app/projects/new", {
-      ...user,
-      permissions: [
-        ...permissions,
-        ...["project-units:assign", "company-units:read"].map((key) => ({
-          key,
-          scope: "ORGANIZATION" as const,
-        })),
-      ],
-    });
+    renderPage(
+      "/app/projects/new",
+      grant(user, ["project-units:assign", "company-units:read"]),
+    );
     await fillGeneral();
-    const units = await screen.findByRole("group", {
-      name: /Unidades atendidas/,
-    });
+    await userEvent.click(
+      screen.getByRole("button", { name: "Adicionar endereços" }),
+    );
     expect(mocks.companyUnits).toHaveBeenCalledWith(
       3,
       expect.objectContaining({ status: "active" }),
     );
-    await userEvent.click(
-      within(units).getByRole("checkbox", { name: "Matriz (MTZ)" }),
-    );
-    expect(units).toHaveAccessibleName(/1 escolhida/);
+    await screen.findByRole("option", { name: "Matriz (MTZ)" });
+    await userEvent.selectOptions(screen.getByLabelText("Unidade 1"), "21");
+    await userEvent.type(screen.getAllByLabelText("Qtde de itens")[0], "300");
+    expect(screen.getByText("1 unidade · 300 itens")).toBeInTheDocument();
     await userEvent.click(
       screen.getByRole("button", { name: "Criar projeto" }),
     );
     await screen.findByRole("heading", { name: "Resumo do projeto" });
     expect(mocks.create.mock.calls[0][0]).toMatchObject({
       company_id: 3,
-      unit_ids: [21],
+      units: [{ company_unit_id: 21, estimated_assets: 300 }],
     });
   });
-  it("sem permissão de vincular unidades, a criação não mostra nem busca unidades", async () => {
+  it("sem permissão de vincular unidades, a criação não mostra nem busca endereços", async () => {
     renderPage();
     await fillGeneral();
     expect(
-      screen.queryByRole("group", { name: /Unidades atendidas/ }),
+      screen.queryByRole("button", { name: "Adicionar endereços" }),
     ).toBeNull();
     expect(mocks.companyUnits).not.toHaveBeenCalled();
   });
-  it("cria em uma tela só, sem organização do cliente nem companies:read, e abre o projeto", async () => {
+  it("cria em uma tela só, sem permissão de contrato e sem dados comerciais", async () => {
     renderPage();
     await fillGeneral();
     expect(
       screen.queryByRole("combobox", { name: "Organização" }),
     ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("navigation", { name: "Etapas do cadastro" }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Ano")).toBeNull();
+    expect(screen.queryByLabelText("Valor do contrato (R$)")).toBeNull();
     await userEvent.click(
       screen.getByRole("button", { name: "Criar projeto" }),
     );
@@ -324,9 +407,8 @@ describe("Project registration and management", () => {
       name: "Projeto Novo",
       company_id: 3,
     });
-    expect(mocks.create.mock.calls[0][0]).not.toHaveProperty("organization_id");
-    expect(mocks.create.mock.calls[0][0]).not.toHaveProperty("status");
-    expect(mocks.create.mock.calls[0][0]).not.toHaveProperty("unit_ids");
+    for (const field of ["organization_id", "status", "units", "code"])
+      expect(mocks.create.mock.calls[0][0]).not.toHaveProperty(field);
     expect(mocks.createWithContract).not.toHaveBeenCalled();
     expect(mocks.options).toHaveBeenCalledWith(
       "create",
@@ -358,9 +440,14 @@ describe("Project registration and management", () => {
     );
     expect(mocks.create).not.toHaveBeenCalled();
   });
-  it("envia planejamento e tipo, sem campo de código (gerado pelo sistema)", async () => {
+  it("envia motivo em aberto, tipo e responsáveis (em Mais detalhes)", async () => {
     renderPage();
     await fillGeneral();
+    await userEvent.selectOptions(
+      screen.getByLabelText("Motivo (se em aberto)"),
+      "report_draft",
+    );
+    await openDetails();
     await userEvent.selectOptions(
       screen.getByLabelText("Tipo de projeto"),
       "inventory_valuation",
@@ -370,8 +457,6 @@ describe("Project registration and management", () => {
       screen.getByLabelText("Responsável pelo projeto"),
       "8",
     );
-    await openDetails();
-    expect(screen.queryByLabelText("Código do projeto")).toBeNull();
     await userEvent.type(
       screen.getByLabelText("Observações de planejamento"),
       "Plano de campo",
@@ -382,13 +467,13 @@ describe("Project registration and management", () => {
     await waitFor(() =>
       expect(mocks.create).toHaveBeenCalledWith(
         expect.objectContaining({
+          open_reason: "report_draft",
           project_type: "inventory_valuation",
           responsible_user_id: 8,
           planning_notes: "Plano de campo",
         }),
       ),
     );
-    expect(mocks.create.mock.calls[0][0]).not.toHaveProperty("code");
   });
   it("oferece o atalho Nova empresa em nova aba só a quem pode cadastrar empresas", async () => {
     renderPage();
@@ -396,14 +481,7 @@ describe("Project registration and management", () => {
     expect(screen.queryByRole("link", { name: /Nova empresa/ })).toBeNull();
   });
   it("seleciona a empresa cadastrada na outra aba pelo atalho", async () => {
-    const withCompanies: CurrentUser = {
-      ...user,
-      permissions: [
-        ...permissions,
-        { key: "companies:create", scope: "ORGANIZATION" as const },
-      ],
-    };
-    renderPage("/app/projects/new", withCompanies);
+    renderPage("/app/projects/new", grant(user, ["companies:create"]));
     const link = await screen.findByRole("link", { name: /Nova empresa/ });
     expect(link).toHaveAttribute("href", "/app/companies/new");
     expect(link).toHaveAttribute("target", "_blank");
@@ -424,7 +502,7 @@ describe("Project registration and management", () => {
     }));
     announceCompanyCreated({ id: 7, name: "Empresa Nova", organization_id: 1 });
     await waitFor(() =>
-      expect(screen.getByLabelText("Empresa contratante")).toHaveValue("7"),
+      expect(screen.getByLabelText("Empresa")).toHaveValue("7"),
     );
     await userEvent.type(screen.getByLabelText("Nome do projeto"), "Projeto X");
     await userEvent.click(
@@ -436,15 +514,15 @@ describe("Project registration and management", () => {
       ),
     );
   });
-  it("blocks inconsistent planned dates", async () => {
+  it("bloqueia fim do inventário antes do início", async () => {
     renderPage();
     await fillGeneral();
     await userEvent.type(
-      screen.getByLabelText("Início previsto"),
+      screen.getByLabelText("Início do inventário"),
       "2026-11-30",
     );
     await userEvent.type(
-      screen.getByLabelText("Término previsto"),
+      screen.getByLabelText("Fim do inventário"),
       "2026-11-03",
     );
     await userEvent.click(
@@ -454,45 +532,6 @@ describe("Project registration and management", () => {
       await screen.findByText("A data final deve ser maior ou igual a inicial"),
     ).toBeInTheDocument();
     expect(mocks.create).not.toHaveBeenCalled();
-  });
-  it("edita na janela lateral, limpa opcionais e mantém organização, empresa e situação", async () => {
-    mocks.get.mockResolvedValue({
-      ...project,
-      description: "Texto anterior",
-      start_date: "2026-01-01",
-      end_date: "2026-02-01",
-    });
-    renderPage("/app/projects?edit=10");
-    const drawer = await screen.findByRole("dialog", {
-      name: "Editar projeto",
-    });
-    await within(drawer).findByLabelText("Nome do projeto");
-    expect(within(drawer).getByText(/Empresa Alpha/)).toBeInTheDocument();
-    await userEvent.clear(within(drawer).getByLabelText("Descrição"));
-    await userEvent.clear(within(drawer).getByLabelText("Início previsto"));
-    await userEvent.clear(within(drawer).getByLabelText("Término previsto"));
-    await userEvent.type(
-      within(drawer).getByLabelText("Observações de planejamento"),
-      "Plano revisado",
-    );
-    await userEvent.click(
-      within(drawer).getByRole("button", { name: "Salvar alterações" }),
-    );
-    await waitFor(() => expect(mocks.update).toHaveBeenCalled());
-    const payload = mocks.update.mock.calls[0][1];
-    expect(payload).toMatchObject({
-      description: null,
-      start_date: null,
-      end_date: null,
-      planning_notes: "Plano revisado",
-    });
-    for (const field of ["organization_id", "company_id", "status"])
-      expect(payload).not.toHaveProperty(field);
-    await waitFor(() =>
-      expect(
-        screen.queryByRole("dialog", { name: "Editar projeto" }),
-      ).not.toBeInTheDocument(),
-    );
   });
   it("abre Mais detalhes no erro de campo sem perder o que foi digitado", async () => {
     mocks.create.mockRejectedValue(
@@ -594,36 +633,29 @@ describe("Project registration and management", () => {
       screen.getByRole("heading", { name: "Painel Geral" }),
     ).toBeInTheDocument();
   });
-  it("cria o projeto com os dados comerciais numa única gravação", async () => {
+  it("cria o projeto com os dados comerciais do Netlify numa única gravação", async () => {
     renderPage("/app/projects/new", withContracts);
     await fillGeneral();
-    await userEvent.click(
-      screen.getByRole("button", { name: "Adicionar dados comerciais" }),
+    const segment = screen.getByLabelText("Segmento");
+    await waitFor(() => expect(segment).toHaveAttribute("list"));
+    await fillCommercial();
+    await userEvent.selectOptions(screen.getByLabelText("UF"), "MG");
+    await userEvent.selectOptions(screen.getByLabelText("Tipo"), "public");
+    await userEvent.type(
+      screen.getByLabelText("Local da vistoria"),
+      "Belo Horizonte/MG",
     );
     await userEvent.type(
       screen.getByLabelText("Data do contrato"),
       "2026-12-01",
     );
     await userEvent.type(
-      screen.getByLabelText("Valor do contrato (R$)"),
-      "48.000,00",
-    );
-    const segment = screen.getByLabelText("Segmento");
-    await waitFor(() => expect(segment).toHaveAttribute("list"));
-    const suggestions = document.getElementById(segment.getAttribute("list")!);
-    expect(
-      [...suggestions!.querySelectorAll("option")].map((o) => o.value),
-    ).toEqual(["Governo", "Saúde"]);
-    await userEvent.type(segment, "SAÚDE");
-    await userEvent.selectOptions(
-      screen.getByLabelText("Natureza do cliente"),
-      "public",
-    );
-    await userEvent.type(
-      screen.getByLabelText("Quantidade estimada de itens"),
+      screen.getByLabelText("Qtde de itens no contrato"),
       "1200",
     );
-    expect(screen.getByText(/Valor por item: R\$\s*40,00/)).toBeInTheDocument();
+    expect(
+      (screen.getByLabelText("Custo por placa (R$)") as HTMLInputElement).value,
+    ).toMatch(/R\$\s*40,00/);
     await userEvent.click(screen.getByRole("checkbox", { name: "Inventário" }));
     await userEvent.click(screen.getByRole("checkbox", { name: "CPC 27" }));
     await userEvent.click(
@@ -638,15 +670,17 @@ describe("Project registration and management", () => {
     );
     await screen.findByRole("heading", { name: "Resumo do projeto" });
     expect(mocks.create).not.toHaveBeenCalled();
-    expect(mocks.createWithContract).toHaveBeenCalledTimes(1);
     const sent = mocks.createWithContract.mock.calls[0][0];
     expect(sent.project).toMatchObject({ name: "Projeto Novo", company_id: 3 });
     expect(sent.contract).toMatchObject({
-      number: null,
+      year: new Date().getFullYear(),
+      segment: "Saúde",
+      state: "MG",
+      client_sector: "public",
+      survey_location: "Belo Horizonte/MG",
+      partner_commission: null,
       contracted_on: "2026-12-01",
       original_value: "48000.00",
-      segment: "SAÚDE",
-      client_sector: "public",
       estimated_assets: 1200,
       services: ["Inventário", "CPC 27"],
       recurring: true,
@@ -655,7 +689,22 @@ describe("Project registration and management", () => {
       payment_plan: null,
     });
   });
-  it("vigência informada vai no contrato e a origem Recorrente marca o cliente recorrente", async () => {
+  it("exige ano, segmento e valor do contrato, como no Netlify", async () => {
+    renderPage("/app/projects/new", withContracts);
+    await fillGeneral();
+    await userEvent.clear(screen.getByLabelText("Ano"));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Criar projeto" }),
+    );
+    expect(
+      await screen.findByText("Informe o ano (2010 a 2100)."),
+    ).toBeVisible();
+    expect(screen.getByText("Informe o segmento.")).toBeVisible();
+    expect(screen.getByText("Informe o valor do contrato.")).toBeVisible();
+    expect(mocks.createWithContract).not.toHaveBeenCalled();
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+  it("origem Recorrente marca o cliente recorrente e a vigência é validada", async () => {
     mocks.financeOverview.mockResolvedValue({
       current: {
         values: {
@@ -670,25 +719,12 @@ describe("Project registration and management", () => {
         },
       },
     });
-    renderPage("/app/projects/new", {
-      ...withContracts,
-      permissions: [
-        ...(withContracts.permissions ?? []),
-        { key: "finance-settings:read", scope: "ORGANIZATION" },
-      ],
-    });
+    renderPage(
+      "/app/projects/new",
+      grant(withContracts, ["finance-settings:read"]),
+    );
     await fillGeneral();
-    await userEvent.click(
-      screen.getByRole("button", { name: "Adicionar dados comerciais" }),
-    );
-    await userEvent.type(
-      screen.getByLabelText("Início da vigência"),
-      "2027-01-10",
-    );
-    await userEvent.type(
-      screen.getByLabelText("Fim da vigência"),
-      "2026-12-31",
-    );
+    await fillCommercial();
     const recurring = screen.getByRole("checkbox", {
       name: "Cliente recorrente",
     });
@@ -698,6 +734,15 @@ describe("Project registration and management", () => {
       "recurring",
     );
     expect(recurring).toBeChecked();
+    await openDetails();
+    await userEvent.type(
+      screen.getByLabelText("Início da vigência"),
+      "2027-01-10",
+    );
+    await userEvent.type(
+      screen.getByLabelText("Fim da vigência"),
+      "2026-12-31",
+    );
     await userEvent.click(
       screen.getByRole("button", { name: "Criar projeto" }),
     );
@@ -721,110 +766,264 @@ describe("Project registration and management", () => {
       recurring: true,
     });
   });
-  it("na edição mostra os dados comerciais do contrato só para leitura", async () => {
-    mocks.get.mockResolvedValue(project);
+  it("comissão parceiro Sim registra a comissão na aba Comissões ao criar", async () => {
+    renderPage(
+      "/app/projects/new",
+      grant(withContracts, [
+        "commissions:read",
+        "commissions:edit",
+        "commission-partners:edit",
+      ]),
+    );
+    await fillGeneral();
+    await fillCommercial();
+    expect(screen.queryByLabelText("Nome do parceiro")).toBeNull();
+    await userEvent.selectOptions(
+      screen.getByLabelText("Comissão parceiro"),
+      "yes",
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Criar projeto" }),
+    );
+    expect(
+      await screen.findByText("Informe o nome do parceiro."),
+    ).toBeVisible();
+    expect(mocks.createWithContract).not.toHaveBeenCalled();
+    await userEvent.type(screen.getByLabelText("Nome do parceiro"), "Ana");
+    await userEvent.type(
+      screen.getByLabelText("Empresa do parceiro"),
+      "Parceira",
+    );
+    await userEvent.type(screen.getByLabelText("% Comissão"), "5,00");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Criar projeto" }),
+    );
+    await screen.findByRole("heading", { name: "Resumo do projeto" });
+    expect(
+      mocks.createWithContract.mock.calls[0][0].contract.partner_commission,
+    ).toBe("yes");
+    await waitFor(() =>
+      expect(mocks.createCommission).toHaveBeenCalledWith({
+        project_id: 10,
+        partner_id: 31,
+        contract_value: "48000.00",
+        percent: "5.00",
+      }),
+    );
+    expect(mocks.createPartner).toHaveBeenCalledWith({
+      name: "Ana",
+      company: "Parceira",
+    });
+  });
+  it("na edição carrega o contrato nos mesmos campos e exige motivo para alterá-lo", async () => {
     mocks.contractsList.mockResolvedValue([contractFixture]);
     renderPage("/app/projects?edit=10", withContracts);
     const drawer = await screen.findByRole("dialog", {
       name: "Editar projeto",
     });
-    const summary = await within(drawer).findByLabelText(
-      "Dados comerciais do contrato",
+    const segment = await within(drawer).findByLabelText("Segmento");
+    expect(segment).toHaveValue("Saúde");
+    expect(within(drawer).getByLabelText("Ano")).toHaveValue(2026);
+    expect(within(drawer).getByLabelText("UF")).toHaveValue("MG");
+    expect(within(drawer).getByLabelText("Local da vistoria")).toHaveValue(
+      "Belo Horizonte/MG",
     );
-    expect(mocks.contractsList).toHaveBeenCalledWith(10);
-    for (const text of [
-      "CT-2026-01",
-      "Rascunho",
-      "01/12/2026",
-      "Saúde",
-      "Privada",
-      "1.200",
-      "3 parcelas: 50% · 30% · 20%",
-      "Inventário, CPC 27, Cliente recorrente",
-    ])
-      expect(within(summary).getByText(text)).toBeInTheDocument();
-    expect(within(summary).getByText(/R\$\s*50\.000,00/)).toBeInTheDocument();
-    expect(within(drawer).getByRole("note")).toHaveTextContent(
-      "Para o contrato ficar ativo falta informar: início da vigência, fim da vigência.",
+    expect(within(drawer).getByLabelText("Empresa")).toHaveValue(
+      "Empresa Alpha",
+    );
+    // Contrato ativo: data e valor originais só mudam por aditivo.
+    expect(within(drawer).getByLabelText("Data do contrato")).toHaveAttribute(
+      "readonly",
     );
     expect(
-      within(drawer).getByRole("link", { name: "Abrir contratos do projeto" }),
-    ).toHaveAttribute("href", "/app/projects/10/contracts");
+      within(drawer).getByLabelText("Valor do contrato (R$)"),
+    ).toHaveAttribute("readonly");
+    expect(within(drawer).queryByLabelText("Motivo da alteração")).toBeNull();
+    await userEvent.clear(segment);
+    await userEvent.type(segment, "Governo");
+    const reason = await within(drawer).findByLabelText("Motivo da alteração");
+    await userEvent.click(
+      within(drawer).getByRole("button", { name: "Salvar alterações" }),
+    );
     expect(
-      within(drawer).queryByLabelText("Valor do contrato (R$)"),
-    ).toBeNull();
-    // Sem permissão de comissões, não oferece o atalho.
-    expect(
-      within(drawer).queryByRole("link", {
-        name: "Registrar comissão de parceiro",
-      }),
-    ).toBeNull();
+      await within(drawer).findByText(
+        "Informe o motivo da alteração (mínimo 5 caracteres).",
+      ),
+    ).toBeVisible();
+    expect(mocks.updateRegistration).not.toHaveBeenCalled();
+    await userEvent.type(reason, "Segmento corrigido pelo cliente");
+    await userEvent.click(
+      within(drawer).getByRole("button", { name: "Salvar alterações" }),
+    );
+    await waitFor(() => expect(mocks.updateRegistration).toHaveBeenCalled());
+    const [id, body] = mocks.updateRegistration.mock.calls[0];
+    expect(id).toBe(10);
+    expect(body.reason).toBe("Segmento corrigido pelo cliente");
+    expect(body.contract).toMatchObject({
+      id: 7,
+      revision: 2,
+      data: {
+        segment: "Governo",
+        contracted_on: "2026-12-01",
+        original_value: "48000.00",
+        year: 2026,
+      },
+    });
+    expect(body).not.toHaveProperty("amendment");
+    expect(body).not.toHaveProperty("units");
   });
-  it("com permissão de comissões, o resumo oferece registrar a comissão do parceiro", async () => {
-    mocks.get.mockResolvedValue(project);
+  it("na edição registra o aditivo de 30 dias no contrato ativo", async () => {
     mocks.contractsList.mockResolvedValue([contractFixture]);
-    renderPage("/app/projects?edit=10", {
-      ...withContracts,
-      permissions: [
-        ...(withContracts.permissions ?? []),
-        ...["commissions:read", "commissions:edit"].map((key) => ({
-          key,
-          scope: "ORGANIZATION" as const,
-        })),
+    renderPage(
+      "/app/projects?edit=10",
+      grant(withContracts, ["contracts:amend"]),
+    );
+    const drawer = await screen.findByRole("dialog", {
+      name: "Editar projeto",
+    });
+    await userEvent.type(
+      await within(drawer).findByLabelText("Valor adicional (R$)"),
+      "1.500,00",
+    );
+    await userEvent.type(
+      within(drawer).getByLabelText("Data do lançamento do adicional"),
+      "2026-12-10",
+    );
+    await userEvent.type(
+      within(drawer).getByLabelText("Parcelas do adicional"),
+      "2",
+    );
+    await userEvent.type(
+      await within(drawer).findByLabelText("Motivo da alteração"),
+      "Ampliação do escopo",
+    );
+    await userEvent.click(
+      within(drawer).getByRole("button", { name: "Salvar alterações" }),
+    );
+    await waitFor(() => expect(mocks.updateRegistration).toHaveBeenCalled());
+    const body = mocks.updateRegistration.mock.calls[0][1];
+    expect(body.amendment).toEqual({
+      value_delta: "1500.00",
+      dated_on: "2026-12-10",
+      installments: 2,
+    });
+    expect(body.reason).toBe("Ampliação do escopo");
+    // O aditivo vai para o contrato informado, mesmo sem outra alteração.
+    expect(body.contract).toMatchObject({
+      id: contractFixture.id,
+      revision: 2,
+    });
+  });
+  it("edita na janela lateral, limpa opcionais e não reenvia o que não mudou", async () => {
+    mocks.get.mockResolvedValue({
+      ...project,
+      description: "Texto anterior",
+      start_date: "2026-01-01",
+      end_date: "2026-02-01",
+      created_by_name: "Maria Cadastro",
+    });
+    renderPage("/app/projects?edit=10", withContracts);
+    const drawer = await screen.findByRole("dialog", {
+      name: "Editar projeto",
+    });
+    await within(drawer).findByLabelText("Nome do projeto");
+    expect(
+      within(drawer).getByLabelText("Responsável pelo lançamento"),
+    ).toHaveValue("Maria Cadastro");
+    // Sem contrato: os dados comerciais ficam opcionais na edição.
+    expect(within(drawer).getByLabelText("Ano")).toHaveValue(null);
+    await userEvent.clear(
+      within(drawer).getByLabelText("Início do inventário"),
+    );
+    await userEvent.clear(within(drawer).getByLabelText("Fim do inventário"));
+    await userEvent.click(
+      within(drawer).getByRole("button", { name: /Mais detalhes/ }),
+    );
+    await userEvent.clear(within(drawer).getByLabelText("Descrição"));
+    await userEvent.type(
+      within(drawer).getByLabelText("Observações de planejamento"),
+      "Plano revisado",
+    );
+    await userEvent.click(
+      within(drawer).getByRole("button", { name: "Salvar alterações" }),
+    );
+    await waitFor(() => expect(mocks.updateRegistration).toHaveBeenCalled());
+    const body = mocks.updateRegistration.mock.calls[0][1];
+    expect(body.project).toMatchObject({
+      description: null,
+      start_date: null,
+      end_date: null,
+      planning_notes: "Plano revisado",
+      expected_updated_at: project.updated_at,
+    });
+    for (const field of ["organization_id", "company_id", "status"])
+      expect(body.project).not.toHaveProperty(field);
+    for (const field of ["contract", "reason", "amendment", "units"])
+      expect(body).not.toHaveProperty(field);
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Editar projeto" }),
+      ).not.toBeInTheDocument(),
+    );
+  });
+  it("na edição troca a quantidade de itens de um endereço já vinculado", async () => {
+    mocks.companyUnits.mockResolvedValue({
+      items: [unit(21, "Matriz", "MTZ")],
+      page: 1,
+      page_size: 100,
+      total_items: 1,
+      total_pages: 1,
+    });
+    mocks.projectUnits.mockResolvedValue({
+      items: [
+        {
+          id: 1,
+          organization_id: 1,
+          project_id: 10,
+          company_unit_id: 21,
+          estimated_assets: 100,
+          company_unit: unit(21, "Matriz", "MTZ"),
+          created_at: "2026-01-01T00:00:00.000Z",
+          updated_at: "2026-01-01T00:00:00.000Z",
+        },
       ],
     });
+    renderPage(
+      "/app/projects?edit=10",
+      grant(user, [
+        "project-units:read",
+        "project-units:assign",
+        "company-units:read",
+      ]),
+    );
     const drawer = await screen.findByRole("dialog", {
       name: "Editar projeto",
     });
+    const quantity = await within(drawer).findByLabelText("Qtde de itens");
+    expect(quantity).toHaveValue(100);
+    // Remover vínculo existente exige project-units:remove.
     expect(
-      await within(drawer).findByRole("link", {
-        name: "Registrar comissão de parceiro",
-      }),
-    ).toHaveAttribute("href", "/app/finance/commissions?project_id=10&new=1");
+      within(drawer).getByRole("button", { name: "Remover unidade 1" }),
+    ).toBeDisabled();
+    await userEvent.clear(quantity);
+    await userEvent.type(quantity, "250");
+    await userEvent.click(
+      within(drawer).getByRole("button", { name: "Salvar alterações" }),
+    );
+    await waitFor(() => expect(mocks.updateRegistration).toHaveBeenCalled());
+    expect(mocks.updateRegistration.mock.calls[0][1].units).toEqual([
+      { company_unit_id: 21, estimated_assets: 250 },
+    ]);
   });
-  it("na edição de projeto sem contrato oferece cadastrar o contrato", async () => {
-    mocks.get.mockResolvedValue(project);
-    renderPage("/app/projects?edit=10", withContracts);
-    const drawer = await screen.findByRole("dialog", {
-      name: "Editar projeto",
-    });
-    expect(
-      await within(drawer).findByText(/Este projeto ainda não tem contrato/),
-    ).toBeInTheDocument();
-    expect(
-      within(drawer).getByRole("link", { name: "Cadastrar contrato" }),
-    ).toHaveAttribute("href", "/app/projects/10/contracts");
-  });
-  it("sem permissão de contrato a edição não busca nem mostra o contrato", async () => {
-    mocks.get.mockResolvedValue(project);
+  it("sem permissão de contrato a edição não busca nem mostra dados comerciais", async () => {
     renderPage("/app/projects?edit=10");
     const drawer = await screen.findByRole("dialog", {
       name: "Editar projeto",
     });
     await within(drawer).findByLabelText("Nome do projeto");
-    expect(within(drawer).queryByText("Dados comerciais")).toBeNull();
+    expect(within(drawer).queryByLabelText("Ano")).toBeNull();
+    expect(within(drawer).queryByText("Aditivo — 30 dias")).toBeNull();
     expect(mocks.contractsList).not.toHaveBeenCalled();
-  });
-  it("sem permissão de contrato não oferece dados comerciais", async () => {
-    renderPage();
-    await fillGeneral();
-    expect(
-      screen.queryByRole("button", { name: "Adicionar dados comerciais" }),
-    ).not.toBeInTheDocument();
-  });
-  it("dados comerciais removidos antes de salvar não criam contrato", async () => {
-    renderPage("/app/projects/new", withContracts);
-    await fillGeneral();
-    await userEvent.click(
-      screen.getByRole("button", { name: "Adicionar dados comerciais" }),
-    );
-    await userEvent.click(screen.getByRole("button", { name: "Remover" }));
-    await userEvent.click(
-      screen.getByRole("button", { name: "Criar projeto" }),
-    );
-    await screen.findByRole("heading", { name: "Resumo do projeto" });
-    expect(mocks.create).toHaveBeenCalledTimes(1);
-    expect(mocks.createWithContract).not.toHaveBeenCalled();
   });
   it("clears organization-bound company and responsible selections for PLATFORM_ADMIN", async () => {
     const platform: CurrentUser = {
@@ -855,6 +1054,7 @@ describe("Project registration and management", () => {
       "1",
     );
     await fillGeneral();
+    await openDetails();
     const responsible = await screen.findByLabelText(
       "Responsável pelo projeto",
     );
@@ -866,13 +1066,10 @@ describe("Project registration and management", () => {
       screen.getByRole("combobox", { name: "Organização" }),
       "2",
     );
-    expect(screen.getByLabelText("Empresa contratante")).toHaveValue("");
+    expect(screen.getByLabelText("Empresa")).toHaveValue("");
     expect(screen.getByLabelText("Responsável pelo projeto")).toHaveValue("");
     await screen.findByRole("option", { name: "Empresa Beta" });
-    await userEvent.selectOptions(
-      screen.getByLabelText("Empresa contratante"),
-      "4",
-    );
+    await userEvent.selectOptions(screen.getByLabelText("Empresa"), "4");
     await userEvent.click(
       screen.getByRole("button", { name: "Criar projeto" }),
     );

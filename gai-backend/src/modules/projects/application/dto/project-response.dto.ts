@@ -1,4 +1,5 @@
 import { ProjectType } from '../../domain/enums/project-type.enum';
+import { ProjectOpenReason } from '../../domain/enums/project-open-reason.enum';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import type { ProjectContractSummary } from '../../../contracts/contract-summary';
 import { JsonRecord, Project } from '../../domain/entities/project';
@@ -43,6 +44,8 @@ export class ProjectResponseDto {
     | number
     | null;
   @ApiPropertyOptional({ nullable: true }) planning_notes!: string | null;
+  @ApiPropertyOptional({ enum: ProjectOpenReason, nullable: true })
+  open_reason!: ProjectOpenReason | null;
   @ApiPropertyOptional({ nullable: true }) company_name!: string | null;
   @ApiPropertyOptional({ nullable: true }) responsible_user_name!:
     | string
@@ -50,6 +53,8 @@ export class ProjectResponseDto {
   @ApiPropertyOptional({ nullable: true }) planning_responsible_user_name!:
     | string
     | null;
+  /** Nome de quem cadastrou o projeto. */
+  @ApiPropertyOptional({ nullable: true }) created_by_name!: string | null;
 
   @ApiPropertyOptional({ nullable: true })
   description!: string | null;
@@ -117,9 +122,11 @@ export class ProjectResponseDto {
       responsible_user_id: project.responsibleUserId,
       planning_responsible_user_id: project.planningResponsibleUserId,
       planning_notes: project.planningNotes,
+      open_reason: project.openReason,
       company_name: project.companyName,
       responsible_user_name: project.responsibleUserName,
       planning_responsible_user_name: project.planningResponsibleUserName,
+      created_by_name: project.createdByName,
       description: project.description,
       status: project.status,
       start_date: project.startDate

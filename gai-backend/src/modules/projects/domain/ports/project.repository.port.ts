@@ -1,5 +1,6 @@
 import type { CommercialFilterQueryDto } from '../../../contracts/commercial-filters.dto';
 import { ProjectType } from '../enums/project-type.enum';
+import { ProjectOpenReason } from '../enums/project-open-reason.enum';
 import { Project } from '../entities/project';
 import { ProjectAuditOperation } from '../enums/project-audit-operation.enum';
 import { ProjectStatus } from '../enums/project-status.enum';
@@ -50,6 +51,7 @@ export interface ProjectEditableFields {
   responsibleUserId?: number | null;
   planningResponsibleUserId?: number | null;
   planningNotes?: string | null;
+  openReason?: ProjectOpenReason | null;
   description?: string | null;
   startDate?: Date | null;
   endDate?: Date | null;
@@ -82,15 +84,18 @@ export interface ProjectRepository {
     audit: ProjectAuditEntry,
     transaction?: unknown,
   ): Promise<Project>;
-  updateFieldsWithAudit(params: {
-    id: number;
-    expectedStatus: ProjectStatus;
-    expectedUpdatedAt: Date;
-    fields: ProjectEditableFields;
-    actorId: number;
-    now: Date;
-    audit: ProjectAuditEntry;
-  }): Promise<ProjectFieldsUpdateResult>;
+  updateFieldsWithAudit(
+    params: {
+      id: number;
+      expectedStatus: ProjectStatus;
+      expectedUpdatedAt: Date;
+      fields: ProjectEditableFields;
+      actorId: number;
+      now: Date;
+      audit: ProjectAuditEntry;
+    } /** Transação aberta por quem chama; sem ela, abre uma própria. */,
+    transaction?: unknown,
+  ): Promise<ProjectFieldsUpdateResult>;
   transitionStatusWithAudit(params: {
     id: number;
     action: ProjectStatusAction;

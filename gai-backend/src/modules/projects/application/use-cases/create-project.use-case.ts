@@ -67,7 +67,7 @@ export class CreateProjectUseCase {
     /** Transação aberta por quem chama (ex.: projeto criado junto com o contrato). */
     transaction?: unknown,
   ): Promise<ProjectResponseDto> {
-    if (dto.unit_ids?.length) {
+    if (dto.units?.length) {
       if (
         !(await hasAllPermissions(
           actor,
@@ -161,6 +161,7 @@ export class CreateProjectUseCase {
         responsibleUserId: dto.responsible_user_id ?? null,
         planningResponsibleUserId: dto.planning_responsible_user_id ?? null,
         planningNotes: dto.planning_notes ?? null,
+        openReason: dto.open_reason ?? null,
         description: dto.description?.trim() ?? null,
         status: ProjectStatus.DRAFT,
         startDate: this.parseDate(dto.start_date),
@@ -205,6 +206,7 @@ export class CreateProjectUseCase {
             after: project.planningResponsibleUserId,
           },
           planning_notes: { before: null, after: project.planningNotes },
+          open_reason: { before: null, after: project.openReason },
           settings: { before: null, after: project.settings },
           metadata: { before: null, after: project.metadata },
           created_by_id: { before: null, after: actor.id },
@@ -213,10 +215,10 @@ export class CreateProjectUseCase {
       },
       transaction,
     );
-    if (dto.unit_ids?.length)
+    if (dto.units?.length)
       await this.companies.assignUnitsToNewProject(
         saved,
-        dto.unit_ids,
+        dto.units,
         actor.id,
         transaction as EntityManager,
       );

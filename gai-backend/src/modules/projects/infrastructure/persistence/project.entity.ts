@@ -1,4 +1,5 @@
 import { ProjectType } from '../../domain/enums/project-type.enum';
+import { ProjectOpenReason } from '../../domain/enums/project-open-reason.enum';
 import { CIVIL_DATE_TRANSFORMER } from '../../../../common/persistence/civil-date.transformer';
 import {
   Column,
@@ -57,10 +58,14 @@ export class ProjectEntity {
   planningResponsibleUserId!: number | null;
   @Column({ name: 'planning_notes', type: 'text', nullable: true })
   planningNotes!: string | null;
+  /** Motivo de o projeto seguir em aberto (lista fixa, gravada como texto). */
+  @Column({ name: 'open_reason', type: 'varchar', length: 40, nullable: true })
+  openReason!: ProjectOpenReason | null;
   // Labels are hydrated with scoped joins and are not stored twice.
   companyName?: string | null;
   responsibleUserName?: string | null;
   planningResponsibleUserName?: string | null;
+  createdByName?: string | null;
 
   @Column({ type: 'text', nullable: true })
   description!: string | null;

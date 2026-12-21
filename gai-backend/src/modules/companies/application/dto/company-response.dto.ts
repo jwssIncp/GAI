@@ -220,6 +220,10 @@ export class ProjectUnitResponseDto {
   @ApiProperty({ type: CompanyUnitResponseDto })
   company_unit!: CompanyUnitResponseDto;
 
+  /** Quantidade estimada de itens desta unidade no projeto. */
+  @ApiPropertyOptional({ type: 'integer', nullable: true })
+  estimated_assets!: number | null;
+
   @ApiProperty({ format: 'date-time' })
   created_at!: string;
 
@@ -239,6 +243,8 @@ export class ProjectUnitResponseDto {
       project_id: Number(entity.projectId),
       company_unit_id: Number(entity.companyUnitId),
       company_unit: CompanyUnitResponseDto.fromEntity(companyUnit),
+      estimated_assets:
+        entity.estimatedAssets == null ? null : Number(entity.estimatedAssets),
       created_at: entity.createdAt.toISOString(),
       updated_at: entity.updatedAt.toISOString(),
       deleted_at: entity.deletedAt?.toISOString() ?? null,

@@ -258,8 +258,10 @@ export class ContractService {
     id: number,
     dto: EditContractDto,
     actor: ProjectActorContext,
+    /** Transação aberta por quem chama (ex.: edição do cadastro do projeto). */
+    transaction?: EntityManager,
   ) {
-    return this.ds.transaction(async (m) => {
+    const run = async (m: EntityManager) => {
       const p = await this.project(m, projectId, actor, true),
         row = await this.contract(m, p, id);
       this.checkRevision(row, dto.revision, dto.reason);
@@ -297,15 +299,18 @@ export class ContractService {
       row.revision++;
       await m.save(row);
       return this.version(m, row, actor, 'edit', dto.reason);
-    });
+    };
+    return transaction ? run(transaction) : this.ds.transaction(run);
   }
   async amend(
     projectId: number,
     id: number,
     dto: AmendmentDto,
     actor: ProjectActorContext,
+    /** Transação aberta por quem chama (ex.: edição do cadastro do projeto). */
+    transaction?: EntityManager,
   ) {
-    return this.ds.transaction(async (m) => {
+    const run = async (m: EntityManager) => {
       const p = await this.project(m, projectId, actor, true),
         row = await this.contract(m, p, id);
       this.checkRevision(row, dto.revision, dto.reason);
@@ -404,7 +409,8 @@ export class ContractService {
         }),
       );
       return this.version(m, row, actor, 'amend', dto.reason);
-    });
+    };
+    return transaction ? run(transaction) : this.ds.transaction(run);
   }
   async archive(
     projectId: number,

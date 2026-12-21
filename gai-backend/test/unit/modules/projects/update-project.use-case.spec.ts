@@ -70,6 +70,7 @@ describe('UpdateProjectUseCase', () => {
         expectedUpdatedAt: new Date('2026-07-13T12:00:00.000Z'),
         fields: { name: 'Projeto alterado' },
       }),
+      undefined,
     );
   });
 
@@ -108,6 +109,7 @@ describe('UpdateProjectUseCase', () => {
           startDate: new Date('2026-07-01T00:00:00.000Z'),
         },
       }),
+      undefined,
     );
     expect(repository.saveWithAudit).not.toHaveBeenCalled();
     expect(project.settings).toEqual({ legacy: true });

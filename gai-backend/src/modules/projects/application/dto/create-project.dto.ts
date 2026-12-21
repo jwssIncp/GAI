@@ -11,9 +11,11 @@ import {
   IsOptional,
   IsString,
   Matches,
+  Max,
   MaxLength,
   Min,
   MinLength,
+  ValidateNested,
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 import type { TransformFnParams } from 'class-transformer';
@@ -30,6 +32,23 @@ const trimOptionalString = (value: unknown): unknown => {
 
 const normalizeOptionalDate = (value: unknown): unknown =>
   value === '' ? undefined : value;
+
+/** Unidade da empresa atendida pelo projeto, com a quantidade estimada de itens. */
+export class ProjectUnitSelectionDto {
+  @ApiProperty({ type: 'integer', format: 'int64' })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  company_unit_id!: number;
+
+  @ApiPropertyOptional({ type: 'integer', nullable: true, minimum: 0 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(2147483647)
+  estimated_assets?: number | null;
+}
 
 export class CreateProjectDto extends ProjectRegistrationFieldsDto {
   @ApiPropertyOptional({
@@ -105,15 +124,15 @@ export class CreateProjectDto extends ProjectRegistrationFieldsDto {
   metadata?: JsonRecord | null;
 
   @ApiPropertyOptional({
-    type: [Number],
+    type: [ProjectUnitSelectionDto],
     description:
-      'Unidades da empresa atendidas pelo projeto, vinculadas na mesma gravação (exige project-units:assign).',
+      'Unidades da empresa atendidas pelo projeto, com a quantidade de itens, vinculadas na mesma gravação (exige project-units:assign).',
   })
   @IsOptional()
   @IsArray()
-  @ArrayUnique()
   @ArrayMaxSize(500)
-  @IsInt({ each: true })
-  @Min(1, { each: true })
-  unit_ids?: number[];
+  @ArrayUnique((unit: ProjectUnitSelectionDto) => unit?.company_unit_id)
+  @ValidateNested({ each: true })
+  @Type(() => ProjectUnitSelectionDto)
+  units?: ProjectUnitSelectionDto[];
 }

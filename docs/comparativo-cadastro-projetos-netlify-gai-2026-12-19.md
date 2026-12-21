@@ -382,3 +382,55 @@ Só frontend: a API já aceitava tudo o que estas três precisam.
   - a única falha (painel do projeto) foi corrigida e conferida;
   - 696 unitários.
 - O caminho MySQL da migration foi conferido só pelo teste unitário. Não havia MySQL nesta máquina; o CI vai rodá-la de verdade.
+
+## 13. Telas alinhadas campo a campo ao Netlify (20/12/2026)
+
+Pedido: as telas de cadastro e de edição passam a ter exatamente os campos do modal do Netlify, na mesma sequência, sem mudar a segurança nem o padrão visual do GAI. Isso revê, a pedido, parte do que a seção 4 deixava de fora (ano, UF, local da vistoria, motivo em aberto, endereços, responsável pelo lançamento, aditivo e comissão no próprio cadastro).
+
+**Decisões (20/12/2026)**
+- Campos que só o GAI tem (tipo de projeto, responsáveis, descrição, observações, número do contrato, vigência) ficam no fim, em "Mais detalhes", recolhidos.
+- "Data de conclusão" é só leitura: vem da ação Finalizar, que continua com permissão e verificações próprias.
+- "Endereços" são as unidades da empresa contratante, com a quantidade de itens de cada uma no projeto.
+- Na edição, os dados comerciais e o aditivo são editáveis na própria tela; qualquer alteração do contrato pede "Motivo da alteração" e gera versão do contrato. Aditivo exige também `contracts:amend`, como a rota própria de aditivos.
+
+**Sequência dos campos (criação e edição)**
+
+| # | Netlify | GAI |
+|---|---|---|
+| 1 | Nome do projeto * | `projects.name` |
+| 2 | Empresa | `projects.company_id` (obrigatória; na edição só leitura) |
+| 3 | Ano * | `data.year` (2010-2100; padrão: ano atual) |
+| 4 | Segmento * | `data.segment`, com sugestões |
+| 5 | UF | `data.state` (lista das 27 UFs) |
+| 6 | Tipo | `data.client_sector` (Privado/Público; padrão Privado) |
+| 7 | Origem | `data.commercial_origin_code` (parâmetros financeiros) |
+| 8 | Comissão parceiro (+ nome, empresa, %) | `data.partner_commission`; "Sim" registra a comissão em Comissões |
+| 9 | Local da vistoria | `data.survey_location` |
+| 10 | Data do contrato | `data.contracted_on` (contrato ativo: só por aditivo) |
+| 11 | Valor do contrato (R$) * | `data.original_value` (contrato ativo: só por aditivo) |
+| 12-13 | Início/Fim do inventário | `projects.start_date` / `end_date` |
+| 14 | Data de conclusão | `projects.finished_at`, só leitura |
+| 15 | Motivo (se em aberto) | `projects.open_reason` (coluna nova) |
+| 16 | Qtde de itens no contrato | `data.estimated_assets` |
+| 17 | Custo por placa | calculado na tela, não gravado |
+| 18-19 | Despesas / Plaqueta por conta de | `data.expenses_paid_by` / `tags_paid_by` |
+| 20 | Forma de pagamento | `data.payment_plan` |
+| 21 | Serviços e conformidade + Cliente recorrente | `data.services` / `recurring` |
+| 22 | Endereços | `project_units` + `estimated_assets` (coluna nova) |
+| 23 | Responsável pelo lançamento | usuário logado / `created_by_name`, só leitura |
+| 24 | Aditivo — 30 dias | aditivo de valor do contrato (`Aditivo N`), na edição com contrato ativo ou suspenso |
+
+**Segurança mantida**
+- Dados comerciais só aparecem com `contracts:read`; só são editáveis com `contracts:edit`.
+- Endereços exigem `project-units:assign`; remover unidade já vinculada exige `project-units:remove`.
+- Comissão exige `commissions:read` e `commissions:edit`; parceiro novo exige `commission-partners:edit`. Se a comissão falhar, o projeto continua salvo e um aviso explica.
+- A edição grava projeto, contrato, aditivo e unidades numa única transação (`PATCH /projects/:id/registration`); as regras de imutabilidade do contrato e de aditivo continuam as mesmas.
+
+**Banco**
+- Migration `1797000000001-project-open-reason-unit-assets`: `projects.open_reason` VARCHAR(40) NULL e `project_units.estimated_assets` INT NULL. Só acrescenta colunas que aceitam nulo; nenhum dado existente muda.
+
+**Verificação**
+- Frontend: 774 testes (suíte inteira), tipos e lint sem erros.
+- Backend: 703 unitários; integração em SQLite (projetos, empresas, contratos) e em MySQL descartável (contratos, cadastro, edição, orçamentos: 78 testes, com as migrations rodando de verdade).
+- No navegador (servidor local de teste): projeto criado com contrato em uma gravação; edição reabre todos os campos; aditivo de R$ 2.000,00 com motivo levou o contrato de R$ 48.000,00 a R$ 50.000,00 (versão 2). Salvar aditivo sem motivo é bloqueado na tela.
+- Corrigido durante a verificação: o bloco "Forma de pagamento" era recriado a cada tecla em outro campo; o aditivo não enviava o contrato quando nada mais mudava (o servidor recusava com 400).

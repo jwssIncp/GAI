@@ -93,6 +93,14 @@ export interface ContractData {
   estimated_assets: number | null;
   scope: string | null;
   commercial_terms: string | null;
+  /** Ano de referência do contrato ("Ano" do cadastro). */
+  year?: number | null;
+  /** UF do contrato. */
+  state?: string | null;
+  /** Local da vistoria (cidade/UF). */
+  survey_location?: string | null;
+  /** Comissão de parceiro: sim ou não. */
+  partner_commission?: "yes" | "no" | null;
   status: string;
 }
 export interface ContractSnapshot extends ContractData {

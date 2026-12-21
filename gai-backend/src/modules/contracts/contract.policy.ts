@@ -1,5 +1,7 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
+import { BRAZILIAN_STATES, PARTNER_COMMISSION_OPTIONS } from './contract.dto';
 import type {
+  BrazilianState,
   ContractDataDto,
   ContractPaymentPlanDto,
   ContractStatus,
@@ -74,8 +76,31 @@ export function normalizeContract(input: ContractDataDto): ContractDataDto {
     estimated_assets: input.estimated_assets ?? null,
     scope: input.scope?.trim() || null,
     commercial_terms: input.commercial_terms?.trim() || null,
+    year: input.year ?? null,
+    state: (input.state?.trim().toUpperCase() || null) as BrazilianState | null,
+    survey_location: input.survey_location?.trim() || null,
+    partner_commission: input.partner_commission ?? null,
     status: input.status,
   };
+  if (
+    data.state != null &&
+    !(BRAZILIAN_STATES as readonly string[]).includes(data.state)
+  )
+    invalid('UF inválida.');
+  if (
+    data.year != null &&
+    (!Number.isInteger(data.year) || data.year < 2010 || data.year > 2100)
+  )
+    invalid('Ano do contrato inválido.');
+  if (
+    data.partner_commission != null &&
+    !(PARTNER_COMMISSION_OPTIONS as readonly string[]).includes(
+      data.partner_commission,
+    )
+  )
+    invalid('Comissão de parceiro inválida.');
+  if (data.survey_location && data.survey_location.length > 120)
+    invalid('Local da vistoria com mais de 120 caracteres.');
   if (data.original_value && cents(data.original_value) < 0n)
     invalid('Valor original não pode ser negativo.');
   for (const date of [data.contracted_on, data.starts_on, data.ends_on]) {

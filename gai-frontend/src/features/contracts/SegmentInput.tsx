@@ -15,6 +15,7 @@ export function SegmentInput({
   organizationId,
   placeholder,
   disabled,
+  required,
   ...aria
 }: {
   name: string;
@@ -24,6 +25,7 @@ export function SegmentInput({
   organizationId?: number;
   placeholder?: string;
   disabled?: boolean;
+  required?: boolean;
   /** Repassados pelo FormField para ligar rótulo, erro e dica ao campo. */
   id?: string;
   "aria-invalid"?: boolean;
@@ -50,6 +52,7 @@ export function SegmentInput({
         defaultValue={defaultValue}
         placeholder={placeholder}
         disabled={disabled}
+        required={required}
         autoComplete="off"
         list={segments.length ? listId : undefined}
       />

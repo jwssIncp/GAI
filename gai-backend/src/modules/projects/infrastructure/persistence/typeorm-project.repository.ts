@@ -188,92 +188,102 @@ export class TypeOrmProjectRepository implements ProjectRepository {
     ).catch((error: unknown) => this.persistenceError(error));
   }
 
-  async updateFieldsWithAudit(params: {
-    id: number;
-    expectedStatus: import('../../domain/enums/project-status.enum').ProjectStatus;
-    expectedUpdatedAt: Date;
-    fields: ProjectEditableFields;
-    actorId: number;
-    now: Date;
-    audit: ProjectAuditEntry;
-  }): Promise<ProjectFieldsUpdateResult> {
-    return this.projectRepo.manager
-      .transaction<ProjectFieldsUpdateResult>(async (manager) => {
-        const projectRepository = manager.getRepository(ProjectEntity);
-        const auditRepository = manager.getRepository(ProjectAuditLogEntity);
-        const fields = params.fields;
-        const currentProject = await projectRepository.findOne({
+  async updateFieldsWithAudit(
+    params: {
+      id: number;
+      expectedStatus: import('../../domain/enums/project-status.enum').ProjectStatus;
+      expectedUpdatedAt: Date;
+      fields: ProjectEditableFields;
+      actorId: number;
+      now: Date;
+      audit: ProjectAuditEntry;
+    },
+    transaction?: unknown,
+  ): Promise<ProjectFieldsUpdateResult> {
+    const outer = transaction as EntityManager | undefined;
+    const run = async (
+      manager: EntityManager,
+    ): Promise<ProjectFieldsUpdateResult> => {
+      const projectRepository = manager.getRepository(ProjectEntity);
+      const auditRepository = manager.getRepository(ProjectAuditLogEntity);
+      const fields = params.fields;
+      const currentProject = await projectRepository.findOne({
+        where: { id: params.id },
+      });
+      if (!currentProject) return { kind: 'not_found' };
+      await this.validateResponsibleUsers(
+        manager,
+        currentProject.organizationId,
+        [fields.responsibleUserId, fields.planningResponsibleUserId],
+      );
+
+      const update = await projectRepository.update(
+        {
+          id: params.id,
+          status: params.expectedStatus,
+          updatedAt: params.expectedUpdatedAt,
+        },
+        {
+          ...(fields.projectType !== undefined
+            ? { projectType: fields.projectType }
+            : {}),
+          ...(fields.responsibleUserId !== undefined
+            ? { responsibleUserId: fields.responsibleUserId }
+            : {}),
+          ...(fields.planningResponsibleUserId !== undefined
+            ? { planningResponsibleUserId: fields.planningResponsibleUserId }
+            : {}),
+          ...(fields.planningNotes !== undefined
+            ? { planningNotes: fields.planningNotes }
+            : {}),
+          ...(fields.openReason !== undefined
+            ? { openReason: fields.openReason }
+            : {}),
+          ...(fields.name !== undefined ? { name: fields.name } : {}),
+          ...(fields.description !== undefined
+            ? { description: fields.description }
+            : {}),
+          ...(fields.startDate !== undefined
+            ? { startDate: fields.startDate }
+            : {}),
+          ...(fields.endDate !== undefined ? { endDate: fields.endDate } : {}),
+          updatedById: params.actorId,
+          updatedAt: params.now,
+        },
+      );
+
+      if (update.affected !== 1) {
+        const current = await projectRepository.findOne({
           where: { id: params.id },
         });
-        if (!currentProject) return { kind: 'not_found' };
-        await this.validateResponsibleUsers(
-          manager,
-          currentProject.organizationId,
-          [fields.responsibleUserId, fields.planningResponsibleUserId],
-        );
-
-        const update = await projectRepository.update(
-          {
-            id: params.id,
-            status: params.expectedStatus,
-            updatedAt: params.expectedUpdatedAt,
-          },
-          {
-            ...(fields.projectType !== undefined
-              ? { projectType: fields.projectType }
-              : {}),
-            ...(fields.responsibleUserId !== undefined
-              ? { responsibleUserId: fields.responsibleUserId }
-              : {}),
-            ...(fields.planningResponsibleUserId !== undefined
-              ? { planningResponsibleUserId: fields.planningResponsibleUserId }
-              : {}),
-            ...(fields.planningNotes !== undefined
-              ? { planningNotes: fields.planningNotes }
-              : {}),
-            ...(fields.name !== undefined ? { name: fields.name } : {}),
-            ...(fields.description !== undefined
-              ? { description: fields.description }
-              : {}),
-            ...(fields.startDate !== undefined
-              ? { startDate: fields.startDate }
-              : {}),
-            ...(fields.endDate !== undefined
-              ? { endDate: fields.endDate }
-              : {}),
-            updatedById: params.actorId,
-            updatedAt: params.now,
-          },
-        );
-
-        if (update.affected !== 1) {
-          const current = await projectRepository.findOne({
-            where: { id: params.id },
-          });
-          if (!current) {
-            return { kind: 'not_found' };
-          }
-          return {
-            kind: 'concurrent_modification',
-            currentStatus: current.status,
-            currentUpdatedAt: this.toDate(current.updatedAt),
-          };
+        if (!current) {
+          return { kind: 'not_found' };
         }
+        return {
+          kind: 'concurrent_modification',
+          currentStatus: current.status,
+          currentUpdatedAt: this.toDate(current.updatedAt),
+        };
+      }
 
-        await auditRepository.save({
-          projectId: params.audit.projectId || params.id,
-          organizationId: params.audit.organizationId,
-          operation: params.audit.operation,
-          performedBy: params.audit.performedBy,
-          changes: params.audit.changes,
-        });
+      await auditRepository.save({
+        projectId: params.audit.projectId || params.id,
+        organizationId: params.audit.organizationId,
+        operation: params.audit.operation,
+        performedBy: params.audit.performedBy,
+        changes: params.audit.changes,
+      });
 
-        const saved = await projectRepository.findOneOrFail({
-          where: { id: params.id },
-        });
-        return { kind: 'success', project: this.toDomain(saved) };
-      })
-      .catch((error: unknown) => this.persistenceError(error));
+      const saved = await projectRepository.findOneOrFail({
+        where: { id: params.id },
+      });
+      return { kind: 'success', project: this.toDomain(saved) };
+    };
+    return (
+      outer
+        ? run(outer)
+        : this.projectRepo.manager.transaction<ProjectFieldsUpdateResult>(run)
+    ).catch((error: unknown) => this.persistenceError(error));
   }
 
   async transitionStatusWithAudit(params: {
@@ -602,9 +612,18 @@ export class TypeOrmProjectRepository implements ProjectRepository {
         'COALESCE(responsible.full_name, responsible.login)',
         'project_responsible_name',
       )
+      .leftJoin(
+        UserEntity,
+        'creator',
+        'creator.id = project.created_by_id AND creator.organization_id = project.organization_id',
+      )
       .addSelect(
         'COALESCE(planner.full_name, planner.login)',
         'project_planner_name',
+      )
+      .addSelect(
+        'COALESCE(creator.full_name, creator.login)',
+        'project_creator_name',
       );
   }
 
@@ -628,6 +647,10 @@ export class TypeOrmProjectRepository implements ProjectRepository {
       entity.planningResponsibleUserName =
         typeof row?.project_planner_name === 'string'
           ? row.project_planner_name
+          : null;
+      entity.createdByName =
+        typeof row?.project_creator_name === 'string'
+          ? row.project_creator_name
           : null;
       return entity;
     });
@@ -718,6 +741,7 @@ export class TypeOrmProjectRepository implements ProjectRepository {
       responsibleUserId: props.responsibleUserId ?? null,
       planningResponsibleUserId: props.planningResponsibleUserId ?? null,
       planningNotes: props.planningNotes ?? null,
+      openReason: props.openReason ?? null,
       description: props.description,
       status: props.status,
       startDate: props.startDate,
@@ -754,9 +778,11 @@ export class TypeOrmProjectRepository implements ProjectRepository {
           ? null
           : Number(entity.planningResponsibleUserId),
       planningNotes: entity.planningNotes,
+      openReason: entity.openReason ?? null,
       companyName: entity.companyName,
       responsibleUserName: entity.responsibleUserName,
       planningResponsibleUserName: entity.planningResponsibleUserName,
+      createdByName: entity.createdByName,
       description: entity.description,
       status: entity.status,
       startDate: this.toNullableDate(entity.startDate),

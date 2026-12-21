@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { projectTypeLabels } from "./projectFields";
+import { projectOpenReasonLabels, projectTypeLabels } from "./projectFields";
 
 const optionalText = z
   .string()
@@ -33,6 +33,12 @@ const projectFields = {
       "Selecione um responsável válido",
     ),
   planning_notes: optionalText,
+  open_reason: z
+    .string()
+    .refine(
+      (value) => value === "" || value in projectOpenReasonLabels,
+      "Motivo inválido",
+    ),
   name: z
     .string()
     .trim()

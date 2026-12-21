@@ -247,7 +247,16 @@ export type ProjectRegistrationFields = {
   responsible_user_id?: number | null;
   planning_responsible_user_id?: number | null;
   planning_notes?: string | null;
+  /** Motivo de o projeto seguir em aberto ("Motivo (se em aberto)"). */
+  open_reason?: ProjectOpenReason | null;
 };
+export type ProjectOpenReason =
+  | 'field_planning'
+  | 'field'
+  | 'reconciliation_valuation'
+  | 'client_sanitation'
+  | 'report_draft'
+  | 'report_final';
 export type ProjectOptionPage = {
   organization_id: number;
   items: Array<{ id: number; name: string }>;
@@ -287,6 +296,8 @@ export type Project = ProjectRegistrationFields & {
   company_name?: string | null;
   responsible_user_name?: string | null;
   planning_responsible_user_name?: string | null;
+  /** Quem cadastrou o projeto ("Responsável pelo lançamento"). */
+  created_by_name?: string | null;
   id: number;
   organization_id: number;
   company_id?: number | null;
@@ -309,7 +320,7 @@ export type CreateProjectRequest = ProjectRegistrationFields & {
   organization_id?: number;
   company_id: number;
   /** Unidades da empresa vinculadas já na criação (exige project-units:assign). */
-  unit_ids?: number[];
+  units?: ProjectUnitInput[];
   name: string;
   description?: string | null;
   start_date?: string | null;
@@ -352,6 +363,26 @@ export type ProjectUnit = {
   unit?: CompanyUnit;
   company_unit_name?: string;
   company_unit_code?: string | null;
+  /** Quantidade de itens desta unidade no projeto. */
+  estimated_assets?: number | null;
+};
+
+/** Corpo de PATCH /projects/:id/registration (edição do cadastro numa transação). */
+export type ProjectRegistrationUpdate = {
+  project: UpdateProjectRequest;
+  /** Sem id: cria o contrato do projeto. */
+  contract?: { id?: number; revision?: number; data: Record<string, unknown> };
+  /** Motivo da alteração do contrato ou do aditivo (mín. 5 caracteres). */
+  reason?: string;
+  amendment?: { value_delta: string; dated_on: string; installments?: number };
+  /** Conjunto final de unidades do projeto. */
+  units?: ProjectUnitInput[];
+};
+
+/** Unidade escolhida no cadastro, com a quantidade de itens dela. */
+export type ProjectUnitInput = {
+  company_unit_id: number;
+  estimated_assets?: number | null;
 };
 
 export type ProjectUnitListResponse = {

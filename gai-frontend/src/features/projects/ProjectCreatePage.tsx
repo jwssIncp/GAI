@@ -30,8 +30,8 @@ export function ProjectCreatePage() {
           mode="create"
           busy={busy}
           onCancel={() => navigate(destination)}
-          onSubmit={async (payload, contract) => {
-            created.current = await submit(payload, contract);
+          onSubmit={async (submission) => {
+            created.current = await submit(submission);
           }}
           onComplete={() =>
             navigate(

@@ -10,19 +10,14 @@ import { ErrorState, LoadingState } from "@/components/base/States";
 import { StatusBadge } from "@/components/base/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { DrawerForm } from "@/components/ui/dialog";
-import { useToast } from "@/components/ui/toast-context";
 import { useAuth } from "@/features/auth/AuthContext";
 import { PermissionGate } from "@/features/auth/PermissionGate";
 import { usePermissions } from "@/features/auth/usePermissions";
 import { formatDate, formatInteger } from "@/utils/format";
 import { contractDate, contractMoney } from "@/features/contracts/contractsApi";
-import type {
-  Project,
-  ProjectStatus,
-  ProjectType,
-  UpdateProjectRequest,
-} from "@/types/api";
+import type { Project, ProjectStatus, ProjectType } from "@/types/api";
 import { ProjectForm } from "./ProjectForm";
+import { ProjectEditForm } from "./ProjectEditForm";
 import { useProjectCreation } from "./useProjectCreation";
 import { ProjectLifecycleActions } from "./ProjectLifecycleActions";
 import { ProjectsDashboard, ProjectsKpis } from "./ProjectsDashboard";
@@ -30,7 +25,7 @@ import { useOrganizationDashboardAccess } from "./useOrganizationDashboardAccess
 import { ProjectRegistrationSelect } from "./ProjectRegistrationSelect";
 import { OrganizationSelect } from "./ProjectSelectors";
 import { canMutateProjectOperations } from "./projectLifecycle";
-import { useProject, useProjects, useUpdateProject } from "./projectQueries";
+import { useProject, useProjects } from "./projectQueries";
 import { projectStatuses } from "./projectSchemas";
 import {
   formatProjectDate,
@@ -44,7 +39,6 @@ import { commercialFiltersFrom } from "./painelFilters";
 export function ProjectsPage() {
   const { user } = useAuth();
   const { isPlatformAdmin, hasPermission } = usePermissions();
-  const { toast } = useToast();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const page = positiveInt(searchParams.get("page")) ?? 1;
@@ -107,7 +101,6 @@ export function ProjectsPage() {
   );
   const editId = positiveInt(searchParams.get("edit"));
   const editing = useProject(editId);
-  const updateProject = useUpdateProject(editId ?? 0);
   const pageData = projects.data ? normalizePage<Project>(projects.data) : null;
 
   function updateParams(
@@ -127,14 +120,6 @@ export function ProjectsPage() {
       navigate(back);
     else
       updateParams({ new: undefined, edit: undefined, return_to: undefined });
-  }
-  async function update(payload: UpdateProjectRequest) {
-    await updateProject.mutateAsync(payload);
-    toast({
-      title: "Projeto atualizado",
-      description: "As alterações foram salvas.",
-      tone: "success",
-    });
   }
 
   const creating = searchParams.get("new") === "1";
@@ -168,14 +153,10 @@ export function ProjectsPage() {
             />
           ) : null}
           {editing.data && canMutateProjectOperations(editing.data.status) ? (
-            <ProjectForm
+            <ProjectEditForm
               key={editId}
-              mode="edit"
-              initial={editing.data}
-              busy={updateProject.isPending}
-              onSubmit={(payload) => update(payload as UpdateProjectRequest)}
-              onCancel={closeEditor}
-              onComplete={closeEditor}
+              project={editing.data}
+              onDone={closeEditor}
             />
           ) : null}
           {editing.data && !canMutateProjectOperations(editing.data.status) ? (
@@ -493,8 +474,8 @@ function ProjectCreateDrawerForm({ onDone }: { onDone: () => void }) {
     <ProjectForm
       mode="create"
       busy={busy}
-      onSubmit={async (payload, contract) => {
-        await submit(payload, contract);
+      onSubmit={async (submission) => {
+        await submit(submission);
       }}
       onCancel={onDone}
       onComplete={onDone}

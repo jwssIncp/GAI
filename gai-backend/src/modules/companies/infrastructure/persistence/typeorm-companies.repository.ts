@@ -305,6 +305,8 @@ export class TypeOrmCompaniesRepository {
       organizationId: number;
       companyUnitId: number;
       performedBy: number | null;
+      /** Quantidade estimada de itens da unidade no projeto. */
+      estimatedAssets?: number | null;
     },
     /** Transação de quem chama (ex.: unidades escolhidas na criação do projeto). */
     outer?: EntityManager,
@@ -379,6 +381,10 @@ export class TypeOrmCompaniesRepository {
             companyUnitId: companyUnit.id,
           });
         projectUnit.deletedAt = null;
+        const estimatedBefore = wasRemoved
+          ? (existing.estimatedAssets ?? null)
+          : null;
+        projectUnit.estimatedAssets = params.estimatedAssets ?? null;
         const saved = await projectUnitRepository.save(projectUnit);
 
         await manager.getRepository(ProjectUnitAuditLogEntity).save({
@@ -387,12 +393,22 @@ export class TypeOrmCompaniesRepository {
           organizationId: saved.organizationId,
           operation: CompanyAuditOperation.ASSIGN_PROJECT_UNIT,
           performedBy: params.performedBy,
-          changes: wasRemoved
-            ? { removed: { before: true, after: false } }
-            : {
-                project_id: { before: null, after: saved.projectId },
-                company_unit_id: { before: null, after: saved.companyUnitId },
-              },
+          changes: {
+            ...(wasRemoved
+              ? { removed: { before: true, after: false } }
+              : {
+                  project_id: { before: null, after: saved.projectId },
+                  company_unit_id: { before: null, after: saved.companyUnitId },
+                }),
+            ...(estimatedBefore !== saved.estimatedAssets
+              ? {
+                  estimated_assets: {
+                    before: estimatedBefore,
+                    after: saved.estimatedAssets,
+                  },
+                }
+              : {}),
+          },
         });
 
         return {
@@ -412,13 +428,19 @@ export class TypeOrmCompaniesRepository {
     }
   }
 
-  async removeProjectUnitWithAudit(params: {
-    projectId: number;
-    organizationId: number;
-    companyUnitId: number;
-    performedBy: number | null;
-  }): Promise<RemoveProjectUnitResult> {
-    return this.projectUnits.manager.transaction(async (manager) => {
+  async removeProjectUnitWithAudit(
+    params: {
+      projectId: number;
+      organizationId: number;
+      companyUnitId: number;
+      performedBy: number | null;
+    },
+    /** Transação de quem chama (ex.: edição do cadastro do projeto). */
+    outer?: EntityManager,
+  ): Promise<RemoveProjectUnitResult> {
+    const run = async (
+      manager: EntityManager,
+    ): Promise<RemoveProjectUnitResult> => {
       const project = await this.lockProject(
         manager,
         params.projectId,
@@ -488,7 +510,67 @@ export class TypeOrmCompaniesRepository {
         projectUnit: removed,
         companyUnit,
       };
+    };
+    return outer ? run(outer) : this.projectUnits.manager.transaction(run);
+  }
+
+  /**
+   * Altera a quantidade estimada de itens de uma unidade já vinculada ao projeto,
+   * com auditoria. Mesmas travas do vínculo: projeto da organização e em situação
+   * que permite alteração operacional.
+   */
+  async updateProjectUnitEstimatedAssetsWithAudit(
+    params: {
+      projectId: number;
+      organizationId: number;
+      companyUnitId: number;
+      estimatedAssets: number | null;
+      performedBy: number | null;
+    },
+    manager: EntityManager,
+  ): Promise<RemoveProjectUnitResult> {
+    const project = await this.lockProject(
+      manager,
+      params.projectId,
+      params.organizationId,
+    );
+    if (!project) return { kind: 'project_not_found' };
+    if (
+      !ProjectStatusTransitionPolicy.allowsOperationalMutation(project.status)
+    )
+      return { kind: 'project_status_blocks', currentStatus: project.status };
+    const projectUnitRepository = manager.getRepository(ProjectUnitEntity);
+    let assignmentQuery = projectUnitRepository
+      .createQueryBuilder('projectUnit')
+      .where('projectUnit.projectId = :projectId', { projectId: project.id })
+      .andWhere('projectUnit.companyUnitId = :companyUnitId', {
+        companyUnitId: params.companyUnitId,
+      });
+    if (this.supportsPessimisticLock(manager))
+      assignmentQuery = assignmentQuery.setLock('pessimistic_write');
+    const projectUnit = await assignmentQuery.getOne();
+    if (!projectUnit) return { kind: 'assignment_not_found' };
+    if (Number(projectUnit.organizationId) !== Number(project.organizationId))
+      return { kind: 'unit_scope_mismatch' };
+    const companyUnit = await this.findCompanyUnit(
+      manager,
+      projectUnit.companyUnitId,
+    );
+    if (!companyUnit) return { kind: 'unit_not_found' };
+    const before = projectUnit.estimatedAssets ?? null;
+    projectUnit.estimatedAssets = params.estimatedAssets;
+    const saved = await projectUnitRepository.save(projectUnit);
+    await manager.getRepository(ProjectUnitAuditLogEntity).save({
+      projectId: saved.projectId,
+      companyUnitId: saved.companyUnitId,
+      organizationId: saved.organizationId,
+      operation: CompanyAuditOperation.UPDATE,
+      performedBy: params.performedBy,
+      changes: {
+        estimated_assets: { before, after: params.estimatedAssets },
+      },
     });
+    return { kind: 'success', projectUnit: saved, companyUnit };
   }
 
   private async lockProject(
