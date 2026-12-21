@@ -116,4 +116,27 @@ describe('KickoffOverviewPage', () => {
     expect(await screen.findByText('tela do kick-off')).toBeInTheDocument();
     expect(window.localStorage.getItem('gai.projects.current')).toBe('10');
   });
+
+  it('sem "Abrir por projeto"; os modelos da organização abrem pela aba Kick-off', async () => {
+    vi.spyOn(preparationApi, 'overview').mockResolvedValue({ items: [], page: 1, page_size: 20, total: 0, total_pages: 0 });
+    vi.spyOn(preparationApi, 'templates').mockResolvedValue({ items: [] });
+    const createTemplate = vi.spyOn(preparationApi, 'createTemplate').mockResolvedValue(undefined as never);
+    const ui = userEvent.setup();
+    renderPage(['read', 'edit']);
+    expect(await screen.findByText('O kick-off é criado ao ativar o projeto.')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Abrir por projeto' })).toBeNull();
+    await ui.click(screen.getByRole('button', { name: 'Modelos da organização' }));
+    await ui.click(await screen.findByRole('button', { name: 'Novo modelo de referência' }));
+    const dialog = screen.getByRole('dialog', { name: 'Criar modelo' });
+    await ui.click(within(dialog).getByRole('button', { name: 'Salvar modelo' }));
+    await waitFor(() =>
+      expect(createTemplate).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({
+          kind: 'kickoff',
+          questions: expect.arrayContaining([expect.objectContaining({ id: 'label-sequence', type: 'sequence' })]),
+        }),
+      ),
+    );
+  });
 });

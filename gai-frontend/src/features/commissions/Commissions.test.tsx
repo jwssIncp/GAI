@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({ list: vi.fn(), create: vi.fn(), update: vi.fn(
 vi.mock("./commissionsApi", async (original) => ({ ...(await original<object>()), commissionsApi: mocks }));
 
 const all = ["commissions:read", "commissions:edit", "commission-partners:edit"];
-function mount(permissions = all) {
+function mount(permissions = all, url = "/") {
   const auth = {
     user: { id: 1, organization_id: 1, role_assignments: [], permissions: permissions.map((key) => ({ key, scope: "ORGANIZATION" })) },
     bootstrapping: false,
@@ -19,7 +19,7 @@ function mount(permissions = all) {
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
       <AuthContext.Provider value={auth}>
-        <MemoryRouter>
+        <MemoryRouter initialEntries={[url]}>
           <CommissionsPage />
         </MemoryRouter>
       </AuthContext.Provider>
@@ -70,6 +70,22 @@ describe("Comissões", () => {
     mocks.partners.mockResolvedValue(partners);
     mocks.update.mockResolvedValue({ id: 2, changed: [] });
     mocks.create.mockResolvedValue({ id: 9 });
+  });
+
+  it("pelo atalho do projeto (?project_id=…&new=1) já abre a nova comissão preenchida", async () => {
+    mount(all, "/?project_id=11&new=1");
+    const dialog = await screen.findByRole("dialog", { name: "Nova comissão" });
+    expect(within(dialog).getByLabelText("Projeto")).toHaveValue("11");
+    expect(within(dialog).getByLabelText("Valor do contrato (R$)")).toHaveValue("85.350,00");
+    expect(within(dialog).getByLabelText("Data prevista de pagamento")).toHaveValue("");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Nova comissão" })).toBeNull());
+  });
+
+  it("sem permissão de editar, o atalho só filtra pelo projeto", async () => {
+    mount(["commissions:read"], "/?project_id=11&new=1");
+    await screen.findAllByText("Alfa");
+    expect(screen.queryByRole("dialog", { name: "Nova comissão" })).toBeNull();
   });
 
   it("exclusão recusada mostra o motivo no diálogo (antes falhava sem mensagem)", async () => {

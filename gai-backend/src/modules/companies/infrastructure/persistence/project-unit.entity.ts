@@ -38,6 +38,10 @@ export class ProjectUnitEntity {
   @Column({ name: 'company_unit_id', ...FOREIGN_KEY_COLUMN })
   companyUnitId!: number;
 
+  /** Quantidade estimada de itens desta unidade no projeto. */
+  @Column({ name: 'estimated_assets', type: 'int', nullable: true })
+  estimatedAssets!: number | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'datetime', precision: 3 })
   createdAt!: Date;
 

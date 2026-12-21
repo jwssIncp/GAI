@@ -41,7 +41,7 @@ describe("Filtros do Painel Geral", () => {
     expect(
       commercialFiltersFrom(
         new URLSearchParams(
-          "contract_year=2026&contract_month=13&corte=3m&service=CPC 27,Inventário&assets_min=abc&segment= SAUDE ",
+          "contract_year=2026&contract_month=13&corte=3m&service=CPC 27,Inventário&assets_min=abc&segment= SAUDE &client_sector=public",
         ),
         today,
       ),
@@ -51,7 +51,14 @@ describe("Filtros do Painel Geral", () => {
       contract_md_to: "1130",
       service: "CPC 27,Inventário",
       segment: "SAUDE",
+      client_sector: "public",
     });
+    expect(
+      commercialFiltersFrom(
+        new URLSearchParams("client_sector=publico"),
+        today,
+      ),
+    ).toEqual({});
   });
 
   it("mostra os filtros principais à vista e o resto em Mais filtros", async () => {
@@ -65,6 +72,14 @@ describe("Filtros do Painel Geral", () => {
     );
     expect(within(bar).getByLabelText("Segmento")).toBeVisible();
     expect(within(bar).getByLabelText("UF")).toBeVisible();
+    await userEvent.selectOptions(
+      within(bar).getByLabelText("Natureza do cliente"),
+      "private",
+    );
+    expect(update).toHaveBeenLastCalledWith({
+      client_sector: "private",
+      page: 1,
+    });
     await userEvent.click(within(bar).getByLabelText("CPC 27"));
     expect(update).toHaveBeenLastCalledWith({ service: "CPC 27", page: 1 });
     await userEvent.selectOptions(
@@ -113,6 +128,9 @@ describe("Filtros do Painel Geral", () => {
       within(bar).getByRole("button", { name: /Mais filtros/ }),
     );
     expect(within(bar).queryByLabelText("Segmento")).toBeNull();
-    expect(within(bar).getByLabelText("Filtrar por tipo")).toBeVisible();
+    expect(within(bar).queryByLabelText("Natureza do cliente")).toBeNull();
+    expect(
+      within(bar).getByLabelText("Filtrar por tipo de projeto"),
+    ).toBeVisible();
   });
 });

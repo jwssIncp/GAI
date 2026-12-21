@@ -120,4 +120,64 @@ describe('Contrato: forma de pagamento (doc 06 §7.2)', () => {
       'installments',
     ]);
   });
+
+  it('natureza do cliente: pública ou privada, vazia vira nula', async () => {
+    for (const client_sector of ['public', 'private', null]) {
+      const dto = plainToInstance(ContractDataDto, { ...base, client_sector });
+      expect(await validate(dto)).toHaveLength(0);
+      expect(normalizeContract(dto).client_sector).toBe(client_sector);
+    }
+    expect(normalizeContract(base).client_sector).toBeNull();
+    const bad = plainToInstance(ContractDataDto, {
+      ...base,
+      client_sector: 'publico',
+    });
+    expect((await validate(bad)).map((e) => e.property)).toEqual([
+      'client_sector',
+    ]);
+  });
+
+  it('ano, UF, local da vistoria e comissão de parceiro: normalizados e opcionais', async () => {
+    const ok = plainToInstance(ContractDataDto, {
+      ...base,
+      year: 2026,
+      state: ' sp ',
+      survey_location: '  Sede  ',
+      partner_commission: 'no',
+    });
+    expect(await validate(ok)).toHaveLength(0);
+    expect(normalizeContract(ok)).toMatchObject({
+      year: 2026,
+      state: 'SP',
+      survey_location: 'Sede',
+      partner_commission: 'no',
+    });
+    expect(normalizeContract(base)).toMatchObject({
+      year: null,
+      state: null,
+      survey_location: null,
+      partner_commission: null,
+    });
+    const bad = plainToInstance(ContractDataDto, {
+      ...base,
+      year: 2009,
+      state: 'XX',
+      survey_location: 'x'.repeat(121),
+      partner_commission: 'talvez',
+    });
+    expect((await validate(bad)).map((e) => e.property).sort()).toEqual([
+      'partner_commission',
+      'state',
+      'survey_location',
+      'year',
+    ]);
+    expect(
+      code(() =>
+        normalizeContract({
+          ...base,
+          state: 'XX',
+        } as unknown as ContractDataDto),
+      ),
+    ).toBe('CONTRACT_INVALID');
+  });
 });

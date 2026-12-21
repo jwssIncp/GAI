@@ -247,6 +247,9 @@ export const projectsApi = {
       )
       .then((r) => r.data),
   get: (id: number) => api.get<Project>(`/projects/${id}`).then((r) => r.data),
+  /** Edição do cadastro numa única transação: projeto, contrato, aditivo e unidades. */
+  updateRegistration: (id: number, payload: import("@/types/api").ProjectRegistrationUpdate) =>
+    api.patch<{ project: Project; contract_id: number | null }>(`/projects/${id}/registration`, payload).then((r) => r.data),
   update: (id: number, payload: UpdateProjectRequest) =>
     api.patch<Project>(`/projects/${id}`, payload).then((r) => r.data),
   activate: (id: number) =>
@@ -275,6 +278,12 @@ export const projectsApi = {
           include_recent_activity: true,
         },
       })
+      .then((r) => r.data),
+  registrationIndicators: (projectId: number) =>
+    api
+      .get<import("@/features/projects/projectIndicators").ProjectRegistrationIndicators>(
+        `/projects/${projectId}/registration-indicators`,
+      )
       .then((r) => r.data),
   dashboard: (projectId: number) =>
     api

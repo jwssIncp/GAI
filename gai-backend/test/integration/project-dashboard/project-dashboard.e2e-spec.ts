@@ -1,3 +1,5 @@
+import { CompanyStatus } from '../../../src/modules/companies/domain/enums/company-status.enum';
+import { CompanyEntity } from '../../../src/modules/companies/infrastructure/persistence/company.entity';
 import { INestApplication } from '@nestjs/common';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import request from 'supertest';
@@ -182,9 +184,20 @@ describe('Project Dashboard (e2e)', () => {
         status: OrganizationStatus.ACTIVE,
       }),
     );
+    const companyRepo = app.get<Repository<CompanyEntity>>(
+      getRepositoryToken(CompanyEntity),
+    );
+    const otherCompany = await companyRepo.save(
+      companyRepo.create({
+        name: 'Other Company',
+        organizationId: otherOrg.id,
+        status: CompanyStatus.ACTIVE,
+      }),
+    );
     const project = await projectRepo.save(
       projectRepo.create({
         organizationId: otherOrg.id,
+        companyId: otherCompany.id,
         name: 'Other Project',
         status: ProjectStatus.ACTIVE,
       }),
@@ -234,6 +247,7 @@ async function seedDashboardProject(app: INestApplication): Promise<number> {
   const project = await projectRepo.save(
     projectRepo.create({
       organizationId: 1,
+      companyId: 1,
       name: 'Dashboard Project',
       status: ProjectStatus.ACTIVE,
       startDate: new Date('2026-01-01T00:00:00.000Z'),

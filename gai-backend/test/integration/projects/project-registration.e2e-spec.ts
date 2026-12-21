@@ -205,7 +205,11 @@ describe('Project registration (isolated API and database)', () => {
     { project_type: 'unknown' },
     { unexpected: true },
     { status: 'active' },
-    { unit_ids: [1] },
+    { units: [{ company_unit_id: 0 }] },
+    { units: '1' },
+    { units: [1] },
+    { units: [{ company_unit_id: 1, estimated_assets: -1 }] },
+    { open_reason: 'desconhecido' },
     { code: 'INV-2026' },
   ])('rejects invalid/adulterated creation payload %#', async (fields) => {
     const response = await create(fields);
@@ -429,6 +433,26 @@ describe('Project registration (isolated API and database)', () => {
       .set('Authorization', `Bearer ${limited}`)
       .expect(403);
     await create({ name: 'Cadastro autorizado' }, limited).expect(201);
+    // Escolher unidades na criação exige a permissão de vincular unidades.
+    const unitRepo = db.getRepository(CompanyUnitEntity);
+    const unit = await unitRepo.save(
+      unitRepo.create({
+        organizationId: 1,
+        companyId: 1,
+        name: 'Unidade do perfil limitado',
+        status: 'active' as CompanyUnitEntity['status'],
+      }),
+    );
+    await create(
+      {
+        name: 'Sem permissão de unidade',
+        units: [{ company_unit_id: unit.id }],
+      },
+      limited,
+    ).expect(403);
+    expect(await projects.countBy({ name: 'Sem permissão de unidade' })).toBe(
+      0,
+    );
     // A logged-in user with no role receives no implicit creation permission.
     const deniedLogin = await api()
       .post('/api/v1/auth/login')
@@ -438,6 +462,89 @@ describe('Project registration (isolated API and database)', () => {
       {},
       (deniedLogin.body as { access_token: string }).access_token,
     ).expect(403);
+  });
+  it('links the units chosen on creation in the same transaction', async () => {
+    const unitRepo = db.getRepository(CompanyUnitEntity);
+    const unit = (name: string, fields: Partial<CompanyUnitEntity> = {}) =>
+      unitRepo.save(
+        unitRepo.create({
+          organizationId: 1,
+          companyId: 1,
+          name,
+          status: 'active' as CompanyUnitEntity['status'],
+          ...fields,
+        }),
+      );
+    const matriz = await unit('Matriz');
+    const filial = await unit('Filial');
+    const inativa = await unit('Desativada', {
+      status: 'inactive' as CompanyUnitEntity['status'],
+    });
+    const externa = await unit('Externa', {
+      organizationId: otherOrg.id,
+      companyId: otherCompany.id,
+    });
+
+    const created = await create({
+      name: 'Com unidades',
+      units: [
+        { company_unit_id: matriz.id, estimated_assets: 120 },
+        { company_unit_id: filial.id },
+      ],
+      open_reason: 'field_planning',
+    }).expect(201);
+    expect((created.body as { open_reason: string }).open_reason).toBe(
+      'field_planning',
+    );
+    const units = await api()
+      .get(`/api/v1/projects/${(created.body as Result).id}/units`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    const items = (
+      units.body as {
+        items: Array<{
+          company_unit_id: number;
+          estimated_assets: number | null;
+        }>;
+      }
+    ).items;
+    expect(
+      items.map((item) => item.company_unit_id).sort((a, b) => a - b),
+    ).toEqual([matriz.id, filial.id].sort((a, b) => a - b));
+    expect(
+      items.find((item) => item.company_unit_id === matriz.id)
+        ?.estimated_assets,
+    ).toBe(120);
+    expect(
+      items.find((item) => item.company_unit_id === filial.id)
+        ?.estimated_assets,
+    ).toBeNull();
+
+    // Uma unidade recusada desfaz tudo: nem projeto, nem vínculo.
+    const inactive = await create({
+      name: 'Unidade inativa',
+      units: [{ company_unit_id: matriz.id }, { company_unit_id: inativa.id }],
+    }).expect(409);
+    expect((inactive.body as { code: string }).code).toBe(
+      'COMPANY_UNIT_STATUS_BLOCKS_OPERATION',
+    );
+    const foreign = await create({
+      name: 'Unidade de outro cliente',
+      units: [{ company_unit_id: externa.id }],
+    }).expect(409);
+    expect((foreign.body as { code: string }).code).toBe(
+      'PROJECT_UNIT_SCOPE_MISMATCH',
+    );
+    await create({
+      name: 'Repetida',
+      units: [{ company_unit_id: matriz.id }, { company_unit_id: matriz.id }],
+    }).expect(400);
+    for (const name of [
+      'Unidade inativa',
+      'Unidade de outro cliente',
+      'Repetida',
+    ])
+      expect(await projects.countBy({ name })).toBe(0);
   });
   it('searches code, filters type and computes real filtered totals', async () => {
     const filtered = (await create({ project_type: 'valuation' }).expect(201))

@@ -1,3 +1,5 @@
+import { CompanyStatus } from '../../../src/modules/companies/domain/enums/company-status.enum';
+import { CompanyEntity } from '../../../src/modules/companies/infrastructure/persistence/company.entity';
 import { INestApplication } from '@nestjs/common';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import request from 'supertest';
@@ -213,10 +215,20 @@ describe('RBAC multi-tenancy isolation (e2e)', () => {
       'Legacy@123456',
     );
 
+    const companyRepo = app.get<Repository<CompanyEntity>>(
+      getRepositoryToken(CompanyEntity),
+    );
+    const companyB = await companyRepo.save(
+      companyRepo.create({
+        name: 'Tenant B company',
+        organizationId: organizationBId,
+        status: CompanyStatus.ACTIVE,
+      }),
+    );
     const projectB = await projectRepo.save(
       projectRepo.create({
         organizationId: organizationBId,
-        companyId: null,
+        companyId: companyB.id,
         name: 'Tenant B private project',
         description: null,
         status: ProjectStatus.DRAFT,

@@ -1,4 +1,4 @@
-import type { ProjectType } from "@/types/api";
+import type { ProjectOpenReason, ProjectType } from "@/types/api";
 import { formatDate } from "@/utils/format";
 
 // A planned DATE is a civil date, not an instant in UTC.
@@ -19,3 +19,44 @@ export const projectTypeLabels: Record<ProjectType, string> = {
 };
 export const projectSelectClass =
   "min-h-11 w-full min-w-0 rounded-md border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring disabled:opacity-60";
+
+/** "Motivo (se em aberto)": em que etapa o projeto ainda está. */
+export const projectOpenReasonLabels: Record<ProjectOpenReason, string> = {
+  field_planning: "Planejamento campo",
+  field: "Campo",
+  reconciliation_valuation: "Conciliação / Avaliação",
+  client_sanitation: "Cliente / Saneamento",
+  report_draft: "Laudo minuta",
+  report_final: "Laudo final",
+};
+
+/** Unidades da federação, para a UF do contrato. */
+export const brazilianStates = [
+  "AC",
+  "AL",
+  "AP",
+  "AM",
+  "BA",
+  "CE",
+  "DF",
+  "ES",
+  "GO",
+  "MA",
+  "MT",
+  "MS",
+  "MG",
+  "PA",
+  "PB",
+  "PR",
+  "PE",
+  "PI",
+  "RJ",
+  "RN",
+  "RS",
+  "RO",
+  "RR",
+  "SC",
+  "SP",
+  "SE",
+  "TO",
+] as const;

@@ -37,6 +37,8 @@ export class UpdateProjectUseCase {
     id: number,
     dto: UpdateProjectDto,
     actor: ProjectActorContext,
+    /** Transação aberta por quem chama (ex.: edição do cadastro com contrato e unidades). */
+    transaction?: unknown,
   ): Promise<ProjectResponseDto> {
     const project = await this.repository.findById(id);
     if (!project) {
@@ -76,6 +78,7 @@ export class UpdateProjectUseCase {
         responsibleUserId: dto.responsible_user_id,
         planningResponsibleUserId: dto.planning_responsible_user_id,
         planningNotes: dto.planning_notes,
+        openReason: dto.open_reason,
         description:
           dto.description !== undefined
             ? (dto.description?.trim() ?? null)
@@ -92,21 +95,24 @@ export class UpdateProjectUseCase {
       return ProjectResponseDto.fromDomain(project);
     }
 
-    const result = await this.repository.updateFieldsWithAudit({
-      id: project.id,
-      expectedStatus,
-      expectedUpdatedAt,
-      fields: this.toEditableFields(project, changes),
-      actorId: actor.id,
-      now: new Date(Math.max(Date.now(), expectedUpdatedAt.getTime() + 1)),
-      audit: {
-        projectId: project.id,
-        organizationId: project.organizationId,
-        operation: ProjectAuditOperation.UPDATE,
-        performedBy: actor.id,
-        changes,
+    const result = await this.repository.updateFieldsWithAudit(
+      {
+        id: project.id,
+        expectedStatus,
+        expectedUpdatedAt,
+        fields: this.toEditableFields(project, changes),
+        actorId: actor.id,
+        now: new Date(Math.max(Date.now(), expectedUpdatedAt.getTime() + 1)),
+        audit: {
+          projectId: project.id,
+          organizationId: project.organizationId,
+          operation: ProjectAuditOperation.UPDATE,
+          performedBy: actor.id,
+          changes,
+        },
       },
-    });
+      transaction,
+    );
 
     if (result.kind === 'not_found') {
       throw new NotFoundException({
@@ -141,13 +147,15 @@ export class UpdateProjectUseCase {
   private toEditableFields(
     project: {
       name: string;
-      code: string | null;
       projectType:
         | import('../../domain/enums/project-type.enum').ProjectType
         | null;
       responsibleUserId: number | null;
       planningResponsibleUserId: number | null;
       planningNotes: string | null;
+      openReason:
+        | import('../../domain/enums/project-open-reason.enum').ProjectOpenReason
+        | null;
       description: string | null;
       startDate: Date | null;
       endDate: Date | null;
@@ -155,7 +163,6 @@ export class UpdateProjectUseCase {
     changes: Record<string, { before: unknown; after: unknown }>,
   ): ProjectEditableFields {
     return {
-      ...(changes.code ? { code: project.code } : {}),
       ...(changes.project_type ? { projectType: project.projectType } : {}),
       ...(changes.responsible_user_id
         ? { responsibleUserId: project.responsibleUserId }
@@ -166,6 +173,7 @@ export class UpdateProjectUseCase {
       ...(changes.planning_notes
         ? { planningNotes: project.planningNotes }
         : {}),
+      ...(changes.open_reason ? { openReason: project.openReason } : {}),
       ...(changes.name ? { name: project.name } : {}),
       ...(changes.description ? { description: project.description } : {}),
       ...(changes.start_date ? { startDate: project.startDate } : {}),

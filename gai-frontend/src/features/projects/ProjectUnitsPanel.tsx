@@ -52,9 +52,8 @@ export function ProjectUnitsPanel({ project }: { project: Project }) {
     <section id="unidades" className="premium-panel scroll-mt-52 p-5 sm:p-6">
       <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-start">
         <div>
-          <p className="eyebrow">Escopo físico</p>
-          <h2 className="mt-2 flex items-center gap-2 text-lg font-bold tracking-tight"><MapPin size={18} /> Unidades do projeto</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Somente unidades ativas da empresa vinculada podem ser adicionadas.</p>
+          <h2 className="flex items-center gap-2 text-lg font-bold tracking-tight"><MapPin size={18} /> Endereços</h2>
+          <p className="mt-1 text-sm text-muted-foreground">{addressSummary(assignments)}</p>
         </div>
         {canAssign ? (
           <div className="grid w-full gap-2 lg:max-w-md">
@@ -67,7 +66,7 @@ export function ProjectUnitsPanel({ project }: { project: Project }) {
       <div className="mt-5">
         {units.isLoading ? <LoadingState label="Carregando unidades" /> : null}
         {units.isError ? <ErrorState message={units.error instanceof Error ? units.error.message : undefined} onRetry={() => void units.refetch()} /> : null}
-        {!units.isLoading && !units.isError && !assignments.length ? <EmptyState title="Nenhuma unidade vinculada" description="Adicione uma unidade ativa da empresa para delimitar o escopo físico do projeto." /> : null}
+        {!units.isLoading && !units.isError && !assignments.length ? <EmptyState title="Nenhum endereço vinculado" description="Os endereços são as unidades ativas da empresa contratante." /> : null}
         {assignments.length ? (
           <div className="grid gap-2">
             {assignments.map((assignment) => {
@@ -79,6 +78,7 @@ export function ProjectUnitsPanel({ project }: { project: Project }) {
                   <div>
                     <p className="font-semibold">{name}</p>
                     {code ? <p className="mt-1 text-xs text-muted-foreground">Código: {code}</p> : null}
+                    <p className="mt-1 text-xs text-muted-foreground">Qtde de itens: {assignment.estimated_assets != null ? assignment.estimated_assets.toLocaleString('pt-BR') : '—'}</p>
                   </div>
                   {canRemove ? <Button type="button" variant="ghost" size="sm" aria-label={`Remover ${name}`} onClick={() => setRemoving(assignment)}><Trash2 size={15} /> Remover</Button> : null}
                 </div>
@@ -97,6 +97,12 @@ export function ProjectUnitsPanel({ project }: { project: Project }) {
       />
     </section>
   );
+}
+
+function addressSummary(items: ProjectUnit[]) {
+  if (!items.length) return 'Unidades ativas da empresa contratante.';
+  const total = items.reduce((sum, item) => sum + (item.estimated_assets ?? 0), 0);
+  return `${items.length} endereço(s)${total ? ` · ${total.toLocaleString('pt-BR')} itens` : ''}`;
 }
 
 function unitErrorToast(error: unknown, fallback: string) {

@@ -12,6 +12,7 @@ import { ModalForm } from "@/components/ui/dialog";
 import { usePermissions } from "@/features/auth/usePermissions";
 import { financeSettingsApi } from "@/features/finance-settings/financeSettingsApi";
 import { PaymentPlanFields } from "./PaymentPlanFields";
+import { SegmentInput } from "./SegmentInput";
 import { MoneyInput } from "@/components/base/MoneyInput";
 import {
   contractsApi,
@@ -20,6 +21,8 @@ import {
   contractStatuses,
   paymentPlanFromForm,
   payerLabel,
+  clientSectorLabel,
+  type ClientSector,
   type Payer,
   type Contract,
   type ContractData,
@@ -94,6 +97,7 @@ function ContractsWorkspace({ p }: { p: number }) {
         currency: text("currency"),
         contracting_type: nullable("contracting_type"),
         segment: nullable("segment"),
+        client_sector: nullable("client_sector") as ClientSector | null,
         // Texto livre antigo: não aparece mais no formulário, mas é preservado como está.
         commercial_origin:
           modal === "create" ? null : (row?.data.commercial_origin ?? null),
@@ -260,7 +264,10 @@ function ContractsWorkspace({ p }: { p: number }) {
           }}
         >
           {modal === "create" || modal === "edit" ? (
-            <ContractFields row={modal === "edit" ? row : undefined} />
+            <ContractFields
+              row={modal === "edit" ? row : undefined}
+              organizationId={project.data?.organization_id}
+            />
           ) : modal === "amend" ? (
             <>
               <p className="text-sm text-muted-foreground">
@@ -360,7 +367,13 @@ function ContractsWorkspace({ p }: { p: number }) {
     </PageContainer>
   );
 }
-function ContractFields({ row }: { row?: Contract }) {
+function ContractFields({
+  row,
+  organizationId,
+}: {
+  row?: Contract;
+  organizationId?: number;
+}) {
   const d = row?.data;
   const { hasPermission } = usePermissions();
   const settings = useQuery({
@@ -427,21 +440,37 @@ function ContractFields({ row }: { row?: Contract }) {
           ))}
         </select>
       </Field>
-      {(
-        [
-          ["contracting_type", "Tipo de contratação"],
-          ["segment", "Segmento"],
-        ] as const
-      ).map(([key, label]) => (
-        <Field key={key} label={label}>
-          <input
-            className={inputClass}
-            name={key}
-            maxLength={120}
-            defaultValue={d?.[key] ?? ""}
-          />
-        </Field>
-      ))}
+      <Field label="Tipo de contratação">
+        <input
+          className={inputClass}
+          name="contracting_type"
+          maxLength={120}
+          defaultValue={d?.contracting_type ?? ""}
+        />
+      </Field>
+      <Field label="Segmento">
+        <SegmentInput
+          className={inputClass}
+          name="segment"
+          defaultValue={d?.segment ?? ""}
+          organizationId={organizationId}
+        />
+      </Field>
+      <Field label="Natureza do cliente">
+        <select
+          aria-label="Natureza do cliente"
+          className={inputClass}
+          name="client_sector"
+          defaultValue={d?.client_sector ?? ""}
+        >
+          <option value="">Não informada</option>
+          {(Object.keys(clientSectorLabel) as ClientSector[]).map((sector) => (
+            <option key={sector} value={sector}>
+              {clientSectorLabel[sector]}
+            </option>
+          ))}
+        </select>
+      </Field>
       <Field label="Origem comercial">
         <select
           aria-label="Origem comercial"

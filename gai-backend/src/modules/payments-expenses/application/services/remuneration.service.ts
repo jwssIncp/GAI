@@ -15,12 +15,8 @@ import { DreEntry, DrePeriod } from '../../../managerial-dre/dre.entity';
 import { ProjectEntity } from '../../../projects/infrastructure/persistence/project.entity';
 import { UserRole } from '../../../auth/domain/enums/user.enums';
 import { PaymentStatus } from '../../domain/enums/payment-status.enum';
-import { COUNTED_EXPENSE } from '../../domain/expense.formulas';
-import {
-  fromCents,
-  percentOf,
-  toCents,
-} from '../../domain/remuneration.formulas';
+import { money, projectCostFigures } from '../../domain/project-cost.formulas';
+import { fromCents, toCents } from '../../domain/remuneration.formulas';
 import { ExpenseEntity } from '../../infrastructure/persistence/expense.entity';
 import { FieldAgentPaymentEntity } from '../../infrastructure/persistence/field-agent-payment.entity';
 import type { PaymentsExpensesActorContext } from './payments-expenses-scope.service';
@@ -41,14 +37,7 @@ const civil = (value: Date | string | null | undefined) =>
     : value instanceof Date
       ? value.toISOString().slice(0, 10)
       : String(value).slice(0, 10);
-/** Decimal do banco (texto no MySQL, número no SQLite) para "0.00", sem ponto flutuante. */
-export const money = (value: string | number | null | undefined): string => {
-  const match = /^(\d+)(?:\.(\d*))?$/.exec(String(value ?? 0).trim());
-  if (!match) throw new Error(`Valor monetário inválido: ${String(value)}`);
-  return fromCents(
-    toCents(`${match[1]}.${(match[2] ?? '').padEnd(2, '0').slice(0, 2)}`),
-  );
-};
+export { money } from '../../domain/project-cost.formulas';
 
 /** Status do projeto na lista da Remuneração (mapeado dos status do GAI) e ordem do doc 06 §2.1. */
 export const PROJECT_STATUS: Record<string, { label: string; rank: number }> = {
@@ -316,36 +305,13 @@ export class RemunerationService {
       const live = (contractsBy.get(id) ?? []).filter(
         (c) => !['cancelled', 'archived'].includes(c.data.status),
       );
-      const contractValue = live.reduce(
-        (s, c) =>
-          s + toCents(money(c.data.current_value ?? c.data.original_value)),
-        0n,
-      );
-      // Etapa 4: vale o tipo real de cada despesa (não o do contrato). Despesas
-      // antigas sem tipo ("não classificada") não entram e são contadas à parte.
-      const projectExpenses = (expensesBy.get(id) ?? []).filter(
-        (e) => COUNTED_EXPENSE(e.status) && !e.deletedAt,
-      );
-      const nonReimbursable: bigint | null = projectExpenses
-        .filter((e) => e.expenseType === 'non_reimbursable')
-        .reduce((s, e) => s + toCents(money(e.amount)), 0n);
-      const unclassified = projectExpenses.filter((e) => !e.expenseType).length;
-      // Despesas de inventariantes: Σ (total − descontos) sem cancelados (D-L).
-      const agentsCost = (paymentsBy.get(id) ?? [])
-        .filter((p) => p.status !== PaymentStatus.CANCELLED)
-        .reduce((s, p) => s + toCents(money(p.finalAmount)), 0n);
-      const net =
-        nonReimbursable === null ? null : contractValue - nonReimbursable;
-      const technicianPct = percentOf(
-        fromCents(agentsCost),
-        fromCents(contractValue),
-      );
-      const netPct =
-        net !== null && net > 0n && agentsCost > 0n
-          ? percentOf(fromCents(agentsCost), fromCents(net))
-          : null;
-      const over = (pct: string | null) =>
-        pct !== null && alert !== null && toCents(pct) > toCents(alert);
+      // Mesma regra do Resumo do projeto (project-cost.formulas).
+      const cost = projectCostFigures({
+        contracts: live.map((c) => c.data),
+        expenses: expensesBy.get(id) ?? [],
+        payments: paymentsBy.get(id) ?? [],
+        alertPct: alert,
+      });
       const contractedOn =
         live
           .map((c) => c.data.contracted_on)
@@ -372,16 +338,7 @@ export class RemunerationService {
             )
             .map((l) => Number(l.fieldAgentId)),
         ).size,
-        contract_value: fromCents(contractValue),
-        non_reimbursable_expenses:
-          nonReimbursable === null ? null : fromCents(nonReimbursable),
-        unclassified_expenses: unclassified,
-        net_contract_value: net === null ? null : fromCents(net),
-        agents_cost: fromCents(agentsCost),
-        technician_pct: technicianPct,
-        technician_pct_alert: over(technicianPct),
-        net_pct: netPct,
-        net_pct_alert: over(netPct),
+        ...cost,
         scope: [...new Set(live.flatMap((c) => c.data.services ?? []))].sort(),
         segment: live.map((c) => c.data.segment).find(Boolean) ?? null,
         state: live.map((c) => c.data.company_state).find(Boolean) ?? null,

@@ -6,6 +6,7 @@ export const commercialFilterKeys = [
   "contract_status",
   "segment",
   "contract_state",
+  "client_sector",
   "recurring",
   "service",
   "assets_min",
@@ -20,6 +21,12 @@ export const contractStatuses: Record<string, string> = {
   archived: "Arquivado",
 };
 export type Payer = "client" | "company";
+/** Natureza do cliente contratante. */
+export type ClientSector = "public" | "private";
+export const clientSectorLabel: Record<ClientSector, string> = {
+  public: "Pública",
+  private: "Privada",
+};
 export const payerLabel: Record<Payer, string> = {
   client: "Cliente (reembolsável)",
   company: "Empresa (não reembolsável)",
@@ -71,6 +78,8 @@ export interface ContractData {
   currency: string;
   contracting_type: string | null;
   segment: string | null;
+  /** Natureza do cliente: pública ou privada. */
+  client_sector?: ClientSector | null;
   commercial_origin: string | null;
   /** Código da origem comercial (lista dos parâmetros financeiros). */
   commercial_origin_code?: string | null;
@@ -84,6 +93,16 @@ export interface ContractData {
   estimated_assets: number | null;
   scope: string | null;
   commercial_terms: string | null;
+  /** Ano de referência do contrato ("Ano" do cadastro). */
+  year?: number | null;
+  /** UF do contrato. */
+  state?: string | null;
+  /** Local da vistoria (cidade/UF). */
+  survey_location?: string | null;
+  /** Comissão de parceiro: sim ou não. */
+  partner_commission?: "yes" | "no" | null;
+  /** Quantidade de meses orçados ("Qtde. meses orçado"). */
+  budgeted_months?: number | null;
   status: string;
 }
 export interface ContractSnapshot extends ContractData {
@@ -153,6 +172,13 @@ export const contractsApi = {
     id: number,
     data: { revision: number; reason: string },
   ) => api.post(`/projects/${p}/contracts/${id}/archive`, data),
+  /** Segmentos já usados nos contratos da organização, uma grafia por segmento. */
+  segmentOptions: (organizationId?: number) =>
+    api
+      .get<{ segments: string[] }>("/contracts/segment-options", {
+        params: organizationId ? { organization_id: organizationId } : {},
+      })
+      .then((r) => r.data.segments),
 };
 export const contractMoney = (value: string | null, currency: string) =>
   value == null

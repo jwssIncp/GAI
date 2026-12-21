@@ -154,6 +154,22 @@ export class ContractService {
       take: 1000,
     });
   }
+  /**
+   * Segmentos gravados nos contratos da organização, um valor por contrato.
+   * Lê o JSON em memória para funcionar igual em MySQL e SQLite; o volume é o
+   * de contratos de uma organização (centenas).
+   */
+  async segments(actor: ProjectActorContext, organizationId?: number) {
+    const organization = this.scope.resolveOrganizationForCreate(
+      actor,
+      organizationId,
+    );
+    const rows = await this.ds.getRepository(ContractEntity).find({
+      select: { id: true, data: true },
+      where: { organizationId: organization },
+    });
+    return rows.map((row) => row.data?.segment ?? null);
+  }
   async detail(projectId: number, id: number, actor: ProjectActorContext) {
     return this.ds.transaction(async (m) => {
       const p = await this.project(m, projectId, actor),
@@ -242,8 +258,10 @@ export class ContractService {
     id: number,
     dto: EditContractDto,
     actor: ProjectActorContext,
+    /** Transação aberta por quem chama (ex.: edição do cadastro do projeto). */
+    transaction?: EntityManager,
   ) {
-    return this.ds.transaction(async (m) => {
+    const run = async (m: EntityManager) => {
       const p = await this.project(m, projectId, actor, true),
         row = await this.contract(m, p, id);
       this.checkRevision(row, dto.revision, dto.reason);
@@ -281,15 +299,18 @@ export class ContractService {
       row.revision++;
       await m.save(row);
       return this.version(m, row, actor, 'edit', dto.reason);
-    });
+    };
+    return transaction ? run(transaction) : this.ds.transaction(run);
   }
   async amend(
     projectId: number,
     id: number,
     dto: AmendmentDto,
     actor: ProjectActorContext,
+    /** Transação aberta por quem chama (ex.: edição do cadastro do projeto). */
+    transaction?: EntityManager,
   ) {
-    return this.ds.transaction(async (m) => {
+    const run = async (m: EntityManager) => {
       const p = await this.project(m, projectId, actor, true),
         row = await this.contract(m, p, id);
       this.checkRevision(row, dto.revision, dto.reason);
@@ -388,7 +409,8 @@ export class ContractService {
         }),
       );
       return this.version(m, row, actor, 'amend', dto.reason);
-    });
+    };
+    return transaction ? run(transaction) : this.ds.transaction(run);
   }
   async archive(
     projectId: number,

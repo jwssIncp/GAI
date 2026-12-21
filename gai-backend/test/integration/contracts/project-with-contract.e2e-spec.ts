@@ -163,4 +163,39 @@ describe('Projeto criado junto com o contrato (e2e)', () => {
       .expect(401);
     expect(await counts()).toEqual(before);
   });
+
+  it('grava a natureza do cliente no contrato e recusa valor fora da lista', async () => {
+    const res = (await post(body({ client_sector: 'public' })).expect(201))
+      .body as { contract_id: number };
+    const contract = await ds
+      .getRepository(ContractEntity)
+      .findOneByOrFail({ id: res.contract_id });
+    expect(contract.data.client_sector).toBe('public');
+    const before = await counts();
+    await post(body({ client_sector: 'publico' })).expect(400);
+    expect(await counts()).toEqual(before);
+  });
+
+  it('sugere os segmentos já usados, uma grafia por segmento', async () => {
+    await post(body({ segment: 'Logística' })).expect(201);
+    await post(body({ segment: 'Logística' })).expect(201);
+    await post(body({ segment: '  LOGISTICA ' })).expect(201);
+    await post(body({ segment: 'Indústria' })).expect(201);
+    const get = (token?: string) => {
+      const r = request(app.getHttpServer()).get(
+        '/api/v1/contracts/segment-options',
+      );
+      return token ? r.set('Authorization', 'Bearer ' + token) : r;
+    };
+    const res = (await get(admin).expect(200)).body as { segments: string[] };
+    expect(res.segments.filter((s) => /^log[ií]stica$/i.test(s))).toEqual([
+      'Logística',
+    ]);
+    expect(res.segments).toContain('Indústria');
+    expect(res.segments).toEqual(
+      [...res.segments].sort((a, b) => a.localeCompare(b, 'pt-BR')),
+    );
+    await get(user).expect(403);
+    await get().expect(401);
+  });
 });

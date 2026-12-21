@@ -1,3 +1,5 @@
+import { CompanyStatus } from '../../../src/modules/companies/domain/enums/company-status.enum';
+import { CompanyEntity } from '../../../src/modules/companies/infrastructure/persistence/company.entity';
 import { INestApplication } from '@nestjs/common';
 import { DataSource, In } from 'typeorm';
 import request from 'supertest';
@@ -522,7 +524,15 @@ describe('Onda 2: mobile item sync, idempotency, conflicts and photos', () => {
           .findOneByOrFail({ id: projectA })),
         id: undefined,
         organizationId: org.id,
-        companyId: null,
+        companyId: (
+          await db.getRepository(CompanyEntity).save(
+            db.getRepository(CompanyEntity).create({
+              name: 'SINTETICO Empresa alheia',
+              organizationId: org.id,
+              status: CompanyStatus.ACTIVE,
+            }),
+          )
+        ).id,
         name: 'SINTETICO Alheio',
       }),
     );

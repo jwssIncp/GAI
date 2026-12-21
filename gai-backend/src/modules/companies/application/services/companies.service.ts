@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { PinoLogger } from 'nestjs-pino';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import {
   ORGANIZATION_REPOSITORY,
   type OrganizationRepository,
@@ -52,7 +52,25 @@ import {
 } from './company-scope.service';
 import { CompanyEntity } from '../../infrastructure/persistence/company.entity';
 import { CompanyUnitEntity } from '../../infrastructure/persistence/company-unit.entity';
-import { TypeOrmCompaniesRepository } from '../../infrastructure/persistence/typeorm-companies.repository';
+import { ProjectUnitEntity } from '../../infrastructure/persistence/project-unit.entity';
+import {
+  type AssignProjectUnitResult,
+  type RemoveProjectUnitResult,
+  TypeOrmCompaniesRepository,
+} from '../../infrastructure/persistence/typeorm-companies.repository';
+
+/** Unidade escolhida para o projeto, com a quantidade estimada de itens. */
+export interface ProjectUnitSelection {
+  company_unit_id: number;
+  estimated_assets?: number | null;
+}
+
+/** Diferença entre as unidades vinculadas e o conjunto desejado. */
+export interface ProjectUnitPlan {
+  add: ProjectUnitSelection[];
+  remove: number[];
+  update: ProjectUnitSelection[];
+}
 
 @Injectable()
 export class CompaniesService {
@@ -509,6 +527,107 @@ export class CompaniesService {
       companyUnitId: dto.company_unit_id,
       performedBy: actor.id,
     });
+    return this.projectUnitOrThrow(result, projectId, dto.company_unit_id);
+  }
+
+  /**
+   * Unidades escolhidas na criação do projeto, na mesma transação da criação:
+   * mesmas regras do vínculo avulso (unidade ativa, do mesmo cliente e organização).
+   */
+  async assignUnitsToNewProject(
+    project: { id: number; organizationId: number },
+    units: ProjectUnitSelection[],
+    performedBy: number,
+    manager: EntityManager,
+  ): Promise<void> {
+    for (const unit of units) {
+      const result = await this.repository.assignProjectUnitWithAudit(
+        {
+          projectId: project.id,
+          organizationId: project.organizationId,
+          companyUnitId: unit.company_unit_id,
+          estimatedAssets: unit.estimated_assets ?? null,
+          performedBy,
+        },
+        manager,
+      );
+      this.projectUnitOrThrow(result, project.id, unit.company_unit_id);
+    }
+  }
+
+  /**
+   * Compara as unidades vinculadas (não removidas) com o conjunto final desejado:
+   * o que acrescentar, o que remover e de quais muda a quantidade de itens.
+   */
+  async planProjectUnits(
+    projectId: number,
+    desired: ProjectUnitSelection[],
+    manager: EntityManager,
+  ): Promise<ProjectUnitPlan> {
+    const current = await manager.find(ProjectUnitEntity, {
+      where: { projectId },
+    });
+    const currentById = new Map(
+      current.map((unit) => [Number(unit.companyUnitId), unit]),
+    );
+    const desiredIds = new Set(desired.map((unit) => unit.company_unit_id));
+    return {
+      add: desired.filter((unit) => !currentById.has(unit.company_unit_id)),
+      remove: [...currentById.keys()].filter((id) => !desiredIds.has(id)),
+      update: desired.filter((unit) => {
+        const existing = currentById.get(unit.company_unit_id);
+        return (
+          existing !== undefined &&
+          (existing.estimatedAssets ?? null) !== (unit.estimated_assets ?? null)
+        );
+      }),
+    };
+  }
+
+  /**
+   * Aplica o plano de unidades na transação de quem chama, com as mesmas regras e
+   * auditoria das rotas avulsas de vincular e remover unidade.
+   */
+  async applyProjectUnitPlan(
+    project: { id: number; organizationId: number },
+    plan: ProjectUnitPlan,
+    performedBy: number,
+    manager: EntityManager,
+  ): Promise<void> {
+    for (const companyUnitId of plan.remove) {
+      const result = await this.repository.removeProjectUnitWithAudit(
+        {
+          projectId: project.id,
+          organizationId: project.organizationId,
+          companyUnitId,
+          performedBy,
+        },
+        manager,
+      );
+      this.removedProjectUnitOrThrow(result, companyUnitId);
+    }
+    await this.assignUnitsToNewProject(project, plan.add, performedBy, manager);
+    for (const unit of plan.update) {
+      const result =
+        await this.repository.updateProjectUnitEstimatedAssetsWithAudit(
+          {
+            projectId: project.id,
+            organizationId: project.organizationId,
+            companyUnitId: unit.company_unit_id,
+            estimatedAssets: unit.estimated_assets ?? null,
+            performedBy,
+          },
+          manager,
+        );
+      this.removedProjectUnitOrThrow(result, unit.company_unit_id);
+    }
+  }
+
+  private projectUnitOrThrow(
+    result: AssignProjectUnitResult,
+    projectId: number,
+    companyUnitId: number,
+  ): ProjectUnitResponseDto {
     if (result.kind === 'success') {
       return ProjectUnitResponseDto.fromEntity(
         result.projectUnit,
@@ -544,19 +663,19 @@ export class CompaniesService {
           code: 'PROJECT_UNIT_SCOPE_MISMATCH',
           message:
             'O projeto e a unidade precisam ser do mesmo cliente e da mesma organização.',
-          details: { company_unit_id: dto.company_unit_id },
+          details: { company_unit_id: companyUnitId },
         });
       case 'unit_inactive':
         throw new ConflictException({
           code: 'COMPANY_UNIT_STATUS_BLOCKS_OPERATION',
           message: 'A situação da unidade não permite esta operação.',
-          details: { company_unit_id: dto.company_unit_id },
+          details: { company_unit_id: companyUnitId },
         });
       case 'already_assigned':
         throw new ConflictException({
           code: 'PROJECT_UNIT_ALREADY_ASSIGNED',
           message: 'A unidade já está vinculada ao projeto.',
-          details: { company_unit_id: dto.company_unit_id },
+          details: { company_unit_id: companyUnitId },
         });
     }
   }
@@ -592,6 +711,13 @@ export class CompaniesService {
       companyUnitId: unitId,
       performedBy: actor.id,
     });
+    return this.removedProjectUnitOrThrow(result, unitId);
+  }
+
+  private removedProjectUnitOrThrow(
+    result: RemoveProjectUnitResult,
+    unitId: number,
+  ): ProjectUnitResponseDto {
     if (result.kind === 'success') {
       return ProjectUnitResponseDto.fromEntity(
         result.projectUnit,

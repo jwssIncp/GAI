@@ -1,5 +1,7 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
+import { BRAZILIAN_STATES, PARTNER_COMMISSION_OPTIONS } from './contract.dto';
 import type {
+  BrazilianState,
   ContractDataDto,
   ContractPaymentPlanDto,
   ContractStatus,
@@ -61,6 +63,7 @@ export function normalizeContract(input: ContractDataDto): ContractDataDto {
     currency: input.currency,
     contracting_type: input.contracting_type?.trim() || null,
     segment: input.segment?.trim() || null,
+    client_sector: input.client_sector ?? null,
     commercial_origin: input.commercial_origin?.trim() || null,
     commercial_origin_code: input.commercial_origin_code ?? null,
     expenses_paid_by: input.expenses_paid_by ?? null,
@@ -73,8 +76,39 @@ export function normalizeContract(input: ContractDataDto): ContractDataDto {
     estimated_assets: input.estimated_assets ?? null,
     scope: input.scope?.trim() || null,
     commercial_terms: input.commercial_terms?.trim() || null,
+    year: input.year ?? null,
+    state: (input.state?.trim().toUpperCase() || null) as BrazilianState | null,
+    survey_location: input.survey_location?.trim() || null,
+    partner_commission: input.partner_commission ?? null,
+    budgeted_months: input.budgeted_months ?? null,
     status: input.status,
   };
+  if (
+    data.state != null &&
+    !(BRAZILIAN_STATES as readonly string[]).includes(data.state)
+  )
+    invalid('UF inválida.');
+  if (
+    data.year != null &&
+    (!Number.isInteger(data.year) || data.year < 2010 || data.year > 2100)
+  )
+    invalid('Ano do contrato inválido.');
+  if (
+    data.partner_commission != null &&
+    !(PARTNER_COMMISSION_OPTIONS as readonly string[]).includes(
+      data.partner_commission,
+    )
+  )
+    invalid('Comissão de parceiro inválida.');
+  if (
+    data.budgeted_months != null &&
+    (!Number.isInteger(data.budgeted_months) ||
+      data.budgeted_months < 1 ||
+      data.budgeted_months > 120)
+  )
+    invalid('Qtde. de meses orçado inválida (1 a 120).');
+  if (data.survey_location && data.survey_location.length > 120)
+    invalid('Local da vistoria com mais de 120 caracteres.');
   if (data.original_value && cents(data.original_value) < 0n)
     invalid('Valor original não pode ser negativo.');
   for (const date of [data.contracted_on, data.starts_on, data.ends_on]) {

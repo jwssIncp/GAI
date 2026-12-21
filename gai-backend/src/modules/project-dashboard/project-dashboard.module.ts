@@ -18,6 +18,8 @@ import { ExpenseEntity } from '../payments-expenses/infrastructure/persistence/e
 import { FieldAgentPaymentEntity } from '../payments-expenses/infrastructure/persistence/field-agent-payment.entity';
 import { ProjectsModule } from '../projects/projects.module';
 import { ProjectSummaryService } from './application/services/project-summary.service';
+import { ProjectRegistrationIndicatorsService } from './application/services/project-registration-indicators.service';
+import { FinanceSettingsModule } from '../finance-settings/finance-settings.module';
 import { ProjectDashboardAnalyticsService } from './application/services/project-dashboard-analytics.service';
 import { PROJECT_DASHBOARD_ANALYTICS_REPOSITORY } from './domain/ports/project-dashboard-analytics.repository.port';
 import { PROJECT_SUMMARY_REPOSITORY } from './domain/ports/project-summary.repository.port';
@@ -56,6 +58,7 @@ import { ExpenseAccountabilityEntity } from '../expense-accountabilities/expense
     ]),
     AuthModule,
     ProjectsModule,
+    FinanceSettingsModule,
   ],
   controllers: [
     ProjectDashboardController,
@@ -66,6 +69,7 @@ import { ExpenseAccountabilityEntity } from '../expense-accountabilities/expense
     OrganizationOverviewService,
     CommercialService,
     ProjectSummaryService,
+    ProjectRegistrationIndicatorsService,
     ProjectDashboardAnalyticsService,
     {
       provide: PROJECT_DASHBOARD_ANALYTICS_REPOSITORY,

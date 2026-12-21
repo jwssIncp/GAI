@@ -1,5 +1,5 @@
 import { IsCivilDate } from '../../common/validation/civil-date';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayUnique,
@@ -28,6 +28,46 @@ export const CONTRACT_STATUSES = [
 export type ContractStatus = (typeof CONTRACT_STATUSES)[number];
 export const PAYER_OPTIONS = ['client', 'company'] as const;
 export type Payer = (typeof PAYER_OPTIONS)[number];
+/** Natureza do cliente contratante: órgão público ou empresa privada. */
+export const CLIENT_SECTORS = ['public', 'private'] as const;
+export type ClientSector = (typeof CLIENT_SECTORS)[number];
+/** Unidades federativas aceitas no campo "UF" do contrato. */
+export const BRAZILIAN_STATES = [
+  'AC',
+  'AL',
+  'AP',
+  'AM',
+  'BA',
+  'CE',
+  'DF',
+  'ES',
+  'GO',
+  'MA',
+  'MT',
+  'MS',
+  'MG',
+  'PA',
+  'PB',
+  'PR',
+  'PE',
+  'PI',
+  'RJ',
+  'RN',
+  'RS',
+  'RO',
+  'RR',
+  'SC',
+  'SP',
+  'SE',
+  'TO',
+] as const;
+export type BrazilianState = (typeof BRAZILIAN_STATES)[number];
+/** Comissão de parceiro no contrato: sim ou não. */
+export const PARTNER_COMMISSION_OPTIONS = ['yes', 'no'] as const;
+export type PartnerCommission = (typeof PARTNER_COMMISSION_OPTIONS)[number];
+/** UF em maiúsculas; texto vazio vira nulo. */
+const upperOrNull = ({ value }: { value: unknown }): unknown =>
+  typeof value === 'string' ? value.trim().toUpperCase() || null : value;
 export const PAYMENT_PLAN_MODES = ['equal', 'percentages'] as const;
 /** Forma de pagamento do contrato (base das parcelas a receber). */
 export class ContractPaymentPlanDto {
@@ -62,6 +102,8 @@ export class ContractDataDto {
   @IsIn(['BRL', 'USD', 'EUR']) currency!: string;
   @IsOptional() @IsString() @MaxLength(120) contracting_type?: string | null;
   @IsOptional() @IsString() @MaxLength(120) segment?: string | null;
+  /** Natureza do cliente (pública ou privada), registrada no contrato. */
+  @IsOptional() @IsIn(CLIENT_SECTORS) client_sector?: ClientSector | null;
   @IsOptional() @IsString() @MaxLength(120) commercial_origin?: string | null;
   @IsOptional() @IsBoolean() recurring?: boolean | null;
   /** Código da origem comercial (lista configurável nos parâmetros financeiros). */
@@ -91,6 +133,31 @@ export class ContractDataDto {
   estimated_assets?: number | null;
   @IsOptional() @IsString() @MaxLength(10000) scope?: string | null;
   @IsOptional() @IsString() @MaxLength(10000) commercial_terms?: string | null;
+  /** Ano de referência do contrato ("Ano" do cadastro). */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(2010)
+  @Max(2100)
+  year?: number | null;
+  /** UF do contrato (sigla em maiúsculas). */
+  @IsOptional()
+  @Transform(upperOrNull)
+  @IsIn(BRAZILIAN_STATES)
+  state?: BrazilianState | null;
+  /** Local da vistoria. */
+  @IsOptional() @IsString() @MaxLength(120) survey_location?: string | null;
+  /** Quantidade de meses orçados para o projeto ("Qtde. meses orçado"). */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(120)
+  budgeted_months?: number | null;
+  /** Há comissão de parceiro neste contrato. */
+  @IsOptional()
+  @IsIn(PARTNER_COMMISSION_OPTIONS)
+  partner_commission?: PartnerCommission | null;
   @IsIn(CONTRACT_STATUSES) status!: ContractStatus;
 }
 export class EditContractDto extends ContractDataDto {

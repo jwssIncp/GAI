@@ -1,5 +1,6 @@
 import { ProjectStatusBlocksOperationError } from '../errors/project-status-blocks-operation.error';
 import { ProjectType } from '../enums/project-type.enum';
+import { ProjectOpenReason } from '../enums/project-open-reason.enum';
 import { ProjectStatus } from '../enums/project-status.enum';
 import {
   ProjectStatusAction,
@@ -11,16 +12,18 @@ export type JsonRecord = Record<string, unknown>;
 export interface ProjectProps {
   id: number;
   organizationId: number;
-  companyId: number | null;
+  companyId: number;
   name: string;
   code?: string | null;
   projectType?: ProjectType | null;
   responsibleUserId?: number | null;
   planningResponsibleUserId?: number | null;
   planningNotes?: string | null;
+  openReason?: ProjectOpenReason | null;
   companyName?: string | null;
   responsibleUserName?: string | null;
   planningResponsibleUserName?: string | null;
+  createdByName?: string | null;
   description: string | null;
   status: ProjectStatus;
   startDate: Date | null;
@@ -52,7 +55,7 @@ export class Project {
     return this.props.name;
   }
 
-  get companyId(): number | null {
+  get companyId(): number {
     return this.props.companyId;
   }
 
@@ -70,6 +73,12 @@ export class Project {
   }
   get planningNotes(): string | null {
     return this.props.planningNotes ?? null;
+  }
+  get openReason(): ProjectOpenReason | null {
+    return this.props.openReason ?? null;
+  }
+  get createdByName(): string | null {
+    return this.props.createdByName ?? null;
   }
   get companyName(): string | null {
     return this.props.companyName ?? null;
@@ -137,11 +146,11 @@ export class Project {
 
   updateFields(fields: {
     name?: string;
-    code?: string | null;
     projectType?: ProjectType | null;
     responsibleUserId?: number | null;
     planningResponsibleUserId?: number | null;
     planningNotes?: string | null;
+    openReason?: ProjectOpenReason | null;
     description?: string | null;
     startDate?: Date | null;
     endDate?: Date | null;
@@ -159,9 +168,6 @@ export class Project {
 
     const changes: Record<string, { before: unknown; after: unknown }> = {};
 
-    this.applyChange(changes, 'code', fields.code, (value) => {
-      this.props.code = value;
-    });
     this.applyChange(changes, 'project_type', fields.projectType, (value) => {
       this.props.projectType = value;
     });
@@ -189,6 +195,9 @@ export class Project {
         this.props.planningNotes = value;
       },
     );
+    this.applyChange(changes, 'open_reason', fields.openReason, (value) => {
+      this.props.openReason = value;
+    });
     this.applyChange(changes, 'name', fields.name, (value) => {
       this.props.name = value;
     });
@@ -325,6 +334,7 @@ export class Project {
       responsible_user_id: 'responsibleUserId',
       planning_responsible_user_id: 'planningResponsibleUserId',
       planning_notes: 'planningNotes',
+      open_reason: 'openReason',
       company_id: 'companyId',
       description: 'description',
       start_date: 'startDate',
