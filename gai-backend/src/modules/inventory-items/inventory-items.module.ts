@@ -20,6 +20,8 @@ import { TypeOrmInventoryItemRepository } from './infrastructure/persistence/typ
 import { InventoryItemSyncCounterEntity } from './infrastructure/persistence/inventory-item-sync-counter.entity';
 import { InventoryItemSyncSubscriber } from './infrastructure/persistence/inventory-item-sync';
 import { InventoryItemsController } from './presentation/inventory-items.controller';
+import { InventoryOverviewController } from './presentation/inventory-overview.controller';
+import { InventoryOverviewService } from './application/services/inventory-overview.service';
 
 @Module({
   imports: [
@@ -31,9 +33,10 @@ import { InventoryItemsController } from './presentation/inventory-items.control
     AuthModule,
     ProjectsModule,
   ],
-  controllers: [InventoryItemsController],
+  controllers: [InventoryItemsController, InventoryOverviewController],
   providers: [
     InventoryItemScopeService,
+    InventoryOverviewService,
     PlateReportService,
     GetPlateReportUseCase,
     GetInventoryItemHistoryUseCase,

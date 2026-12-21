@@ -58,6 +58,7 @@ import { ProjectCreatePage } from '@/features/projects/ProjectCreatePage';
 import { ProjectsPage } from "@/features/projects/ProjectsPage";
 import { ProjectAreaPicker } from "@/features/projects/ProjectAreaPicker";
 import { FieldOverviewPage } from "@/features/field-coordination/FieldOverviewPage";
+import { InventoryOverviewPage } from "@/features/inventory-items/InventoryOverviewPage";
 import { KickoffOverviewPage } from "@/features/project-preparation/KickoffOverviewPage";
 import { projectAreaTabs } from "@/features/projects/projectArea";
 import { FieldAgentsPage } from "@/features/field-agents/FieldAgentsPage";
@@ -155,7 +156,7 @@ export const router = createBrowserRouter([
             .map((tab) => ({
               element: <ProtectedRoute permissions={tab.permissions} />,
               children: [
-                // Kick-off e Pendências - Campo: entram pela lista geral (como no sistema
+                // Kick-off, Pendências - Campo e Inventário: entram pela lista geral (como no sistema
                 // anterior); a escolha do projeto fica em /<aba>/projetos.
                 {
                   path: tab.to.replace("/app/", ""),
@@ -164,6 +165,8 @@ export const router = createBrowserRouter([
                       <KickoffOverviewPage />
                     ) : tab.id === "field" ? (
                       <FieldOverviewPage />
+                    ) : tab.id === "inventory" ? (
+                      <InventoryOverviewPage />
                     ) : (
                       <ProjectAreaPicker tabId={tab.id} />
                     ),
