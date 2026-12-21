@@ -112,7 +112,7 @@ const model: PreparationTemplate = {
     },
   ],
 };
-function renderPage(keys = ['read', 'edit', 'approve'], kind = 'kickoff') {
+function renderPage(keys = ['read', 'edit', 'approve'], kind = 'kickoff', search = '') {
   const user: CurrentUser = {
     id: 2,
     login: 'ana',
@@ -140,7 +140,7 @@ function renderPage(keys = ['read', 'edit', 'approve'], kind = 'kickoff') {
   return render(
     <QueryClientProvider client={client}>
       <AuthContext.Provider value={auth}>
-        <MemoryRouter initialEntries={[`/app/projects/10/preparation/${kind}`]}>
+        <MemoryRouter initialEntries={[`/app/projects/10/preparation/${kind}${search}`]}>
           <Routes>
             <Route
               path="/app/projects/:projectId/preparation/:kind"
@@ -182,12 +182,39 @@ beforeEach(() => {
   });
 });
 describe('Project preparation UI', () => {
-  it('shows loading and authorized project/company/unit context with server progress and disabled conditions', async () => {
+  it('vai direto ao kick-off: sem abas, sem empresa e unidades, sem lista nem criação', async () => {
     vi.mocked(preparationApi.get).mockReturnValue(new Promise(() => {}));
     renderPage();
-    expect(await screen.findByText('Empresa Alfa')).toBeInTheDocument();
-    expect(screen.getByText(/Unidade Alfa/)).toBeInTheDocument();
-    expect(screen.getByText('Carregando respostas')).toBeInTheDocument();
+    expect(await screen.findByText('Carregando respostas')).toBeInTheDocument();
+    expect(screen.queryByText('Empresa Alfa')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Unidade Alfa/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Checklist do cliente' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Kick-offs' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Novo kick-off/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Modelos da organização' })).not.toBeInTheDocument();
+  });
+  it('abre o kick-off escolhido na aba Kick-off (?id=); sem ?id= abre o em andamento mais recente', async () => {
+    vi.spyOn(preparationApi, 'list').mockResolvedValue({
+      items: [
+        { ...structuredClone(seed), id: 13, status: 'approved' },
+        structuredClone(seed),
+        { ...structuredClone(seed), id: 12, status: 'archived' },
+      ],
+    });
+    renderPage(['read'], 'kickoff', '?id=13');
+    await waitFor(() => expect(preparationApi.get).toHaveBeenCalledWith(10, 13));
+  });
+  it('sem ?id= abre o em andamento antes do concluído e nunca o arquivado', async () => {
+    vi.spyOn(preparationApi, 'list').mockResolvedValue({
+      items: [
+        { ...structuredClone(seed), id: 13, status: 'approved' },
+        { ...structuredClone(seed), id: 12, status: 'archived' },
+        structuredClone(seed),
+      ],
+    });
+    renderPage(['read']);
+    await waitFor(() => expect(preparationApi.get).toHaveBeenCalledWith(10, seed.id));
+    expect(preparationApi.get).not.toHaveBeenCalledWith(10, 12);
   });
   it('renders answers, dates and separate N/A/pending progress and blocks disabled question editing', async () => {
     renderPage();
@@ -203,14 +230,10 @@ describe('Project preparation UI', () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/não aplicáveis: 0/)).toBeInTheDocument();
   });
-  it('lista kick-offs no painel azul, filtra por situação e responde listas na linha como no sistema anterior', async () => {
+  it('filtra por situação e responde listas na linha como no sistema anterior', async () => {
     const ui = userEvent.setup();
     vi.spyOn(preparationApi, 'answers').mockResolvedValue(structuredClone(seed));
     renderPage();
-    const [list] = await screen.findAllByRole('region', { name: 'Kick-offs' });
-    expect(list).toHaveTextContent('Reunião inicial');
-    expect(list).toHaveTextContent('0 de 1 (0%)');
-    expect(list).toHaveTextContent('Em andamento');
     const [group] = await screen.findAllByRole('region', { name: 'Escopo' });
     expect(group).toHaveTextContent('PENDENTE');
     expect(screen.getByText('0 de 1 verificado(s)')).toBeInTheDocument();
@@ -288,10 +311,10 @@ describe('Project preparation UI', () => {
     ).toBeInTheDocument();
     expect(await screen.findByText(/Resposta salva/)).toBeInTheDocument();
   });
-  it('separates the client checklist tab and shows an empty state without reusing kickoff responses', async () => {
+  it('projeto sem kick-off mostra aviso, sem reaproveitar respostas de outro tipo', async () => {
     renderPage(['read'], 'client-checklist');
     expect(
-      await screen.findByText('Nenhum Checklist do cliente criado'),
+      await screen.findByText('Nenhum Checklist do cliente neste projeto'),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Detalhes: Já houve inventário?' }),
@@ -328,32 +351,6 @@ describe('Project preparation UI', () => {
     // Quem fez a ação aparece pelo nome, nunca pelo ID técnico.
     expect(screen.getByText(/Ana Souza/)).toBeInTheDocument();
     expect(screen.queryByText(/usuário #/i)).not.toBeInTheDocument();
-  });
-  it('creates a real instance using the selected organization template and civil dates', async () => {
-    const ui = userEvent.setup();
-    vi.spyOn(preparationApi, 'create').mockResolvedValue({ ...seed, id: 21 });
-    renderPage();
-    await ui.click(
-      await screen.findByRole('button', { name: '+ Novo kick-off' }),
-    );
-    // Como no sistema anterior, basta o nome do cliente (já vem com a empresa do projeto).
-    const name = screen.getByLabelText('Nome do cliente');
-    expect(name).toHaveValue(context.company!.name);
-    await ui.clear(name);
-    await ui.type(name, 'Nova reunião');
-    await ui.click(screen.getByText('Mais opções'));
-    await ui.type(screen.getByLabelText('Data da preparação'), '2028-02-29');
-    await ui.click(screen.getByRole('button', { name: 'Criar' }));
-    await waitFor(() =>
-      expect(preparationApi.create).toHaveBeenCalledWith(
-        10,
-        expect.objectContaining({
-          template_id: 1,
-          title: 'Nova reunião',
-          scheduled_date: '2028-02-29',
-        }),
-      ),
-    );
   });
   it('mensagem ao técnico: gera no servidor, avisa parâmetros faltantes, copia e abre o WhatsApp sem destinatário', async () => {
     const ui = userEvent.setup();
@@ -463,33 +460,6 @@ describe('Project preparation UI', () => {
       vi.useRealTimers();
     }
   });
-  it('manages organization templates and creates an explicit reusable reference model', async () => {
-    const ui = userEvent.setup();
-    vi.spyOn(preparationApi, 'createTemplate').mockResolvedValue(model);
-    renderPage();
-    await ui.click(
-      await screen.findByRole('button', { name: 'Modelos da organização' }),
-    );
-    await ui.click(
-      await screen.findByRole('button', { name: 'Novo modelo de referência' }),
-    );
-    const dialog = screen.getByRole('dialog', { name: 'Criar modelo' });
-    await ui.click(
-      within(dialog).getByRole('button', { name: 'Salvar modelo' }),
-    );
-    await waitFor(() =>
-      expect(preparationApi.createTemplate).toHaveBeenCalledWith(
-        1,
-        expect.objectContaining({
-          kind: 'kickoff',
-          questions: expect.arrayContaining([
-            expect.objectContaining({ id: 'label-sequence', type: 'sequence' }),
-          ]),
-        }),
-      ),
-    );
-    expect(await screen.findByText(/Modelo salvo/)).toBeInTheDocument();
-  });
   it('shows backend conflicts without claiming that answers were saved', async () => {
     const ui = userEvent.setup();
     vi.spyOn(preparationApi, 'answers').mockRejectedValue(
@@ -509,41 +479,6 @@ describe('Project preparation UI', () => {
   });
 });
 describe('Preparation on closed projects', () => {
-  it('lista no padrão do sistema anterior: busca sem acento, Concluir na linha e Excluir com motivo', async () => {
-    const ui = userEvent.setup();
-    vi.spyOn(preparationApi, 'list').mockResolvedValue({
-      items: [
-        { ...structuredClone(seed), title: 'São Paulo Indústria' },
-        { ...structuredClone(seed), id: 12, title: 'Arquivado antigo', status: 'archived' },
-        { ...structuredClone(seed), id: 13, title: 'Concluído', status: 'approved' },
-      ],
-    });
-    vi.spyOn(preparationApi, 'get').mockResolvedValue({ ...structuredClone(seed), title: 'São Paulo Indústria' });
-    const transition = vi.spyOn(preparationApi, 'transition').mockResolvedValue(structuredClone(seed));
-    renderPage();
-    const table = (await screen.findAllByRole('region', { name: 'Kick-offs' }))[0];
-    expect(within(table).getAllByRole('columnheader').map((th) => th.textContent)).toEqual(['Cliente', 'Data', 'Check list', 'Situação', 'Ações']);
-    // Arquivados ficam fora da lista até "Mostrar arquivados".
-    expect(within(table).queryByText('Arquivado antigo')).not.toBeInTheDocument();
-    expect(within(table).getByText('Em andamento')).toBeInTheDocument();
-    expect(within(table).getByText('Concluída')).toBeInTheDocument();
-    expect(within(table).getByRole('button', { name: 'Reabrir Concluído' })).toBeInTheDocument();
-    await ui.type(screen.getByRole('searchbox', { name: 'Buscar cliente' }), 'sao paulo');
-    expect(within(table).queryByText('Concluído')).not.toBeInTheDocument();
-    expect(within(table).getByText('São Paulo Indústria')).toBeInTheDocument();
-    await ui.click(within(table).getByRole('button', { name: 'Concluir São Paulo Indústria' }));
-    await ui.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Concluir' }));
-    await waitFor(() => expect(transition).toHaveBeenCalledWith(10, seed.id, seed.revision, 'approve', undefined));
-    // Excluir (arquiva) exige motivo de pelo menos 5 caracteres.
-    // Excluir da barra da lista (o detalhe também tem o botão).
-    await ui.click(within(table).getByRole('button', { name: 'Excluir' }));
-    const dialog = await screen.findByRole('dialog');
-    const confirm = within(dialog).getByRole('button', { name: 'Excluir' });
-    expect(confirm).toBeDisabled();
-    await ui.type(within(dialog).getByLabelText('Motivo'), 'Criado por engano');
-    await ui.click(confirm);
-    await waitFor(() => expect(transition).toHaveBeenCalledWith(10, seed.id, seed.revision, 'archive', 'Criado por engano'));
-  });
   it('preserves consultation while hiding instance mutations and approval on finished projects', async () => {
     vi.spyOn(preparationApi, 'context').mockResolvedValue({
       ...context,

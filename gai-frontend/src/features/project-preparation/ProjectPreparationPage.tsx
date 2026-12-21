@@ -4,26 +4,21 @@ import { useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { navigationHref } from '@/features/projects/navigationContext';
 import { DataPanel, DataPanelFilters, ViewToggle } from '@/components/base/DataPanel';
-import { DataTable } from '@/components/base/DataTable';
 import { PageContainer } from '@/components/base/PageContainer';
 import { PageHeader } from '@/components/base/PageHeader';
 import { EmptyState, ErrorState, LoadingState } from '@/components/base/States';
 import { ProgressCard } from '@/components/base/Cards';
-import { Tabs } from '@/components/base/Tabs';
 import { Button } from '@/components/ui/button';
-import { DrawerForm, ModalForm } from '@/components/ui/dialog';
+import { DrawerForm } from '@/components/ui/dialog';
 import { usePermissions } from '@/features/auth/usePermissions';
 import { saveBlob } from '@/features/expenses/expensesApi';
 import { canMutateProjectOperations } from '@/features/projects/projectLifecycle';
-import { cn } from '@/utils/cn';
 import { formatDate, formatDateTime } from '@/utils/format';
 import { userLabel } from '@/utils/userName';
 import {
   AnswerForm,
-  CreatePreparationForm,
   EditPreparationForm,
 } from './PreparationForms';
-import { TemplateManager } from './TemplateManager';
 import { ClientEmailPanel } from './ClientEmailPanel';
 import { TechnicianMessageDialog } from './TechnicianMessageDialog';
 import { QuestionTable } from './QuestionRows';
@@ -39,7 +34,6 @@ import {
   usePreparationContext,
   usePreparationMutation,
   usePreparations,
-  usePreparationTemplates,
 } from './preparationQueries';
 import {
   kindLabels,
@@ -51,15 +45,7 @@ import {
 } from './preparationTypes';
 import './preparation.css';
 
-const listTitles: Record<PreparationKind, string> = {
-  kickoff: 'Kick-offs',
-  client_checklist: 'Checklists do cliente',
-};
-const newLabels: Record<PreparationKind, string> = {
-  kickoff: 'Novo kick-off',
-  client_checklist: 'Novo checklist',
-};
-/** Em andamento primeiro, como no sistema anterior; depois concluídos e arquivados. */
+/** Em andamento primeiro; depois concluídos (o arquivado só abre pelo link direto). */
 const statusOrder: Record<Preparation['status'], number> = {
   in_progress: 0,
   draft: 1,
@@ -67,63 +53,37 @@ const statusOrder: Record<Preparation['status'], number> = {
   archived: 3,
 };
 
-/** Situação na lista, no vocabulário do sistema anterior. */
-const listSituation: Record<Preparation['status'], { label: string; tone: string }> = {
-  draft: { label: 'Em andamento', tone: 'bg-amber-100 text-amber-900 dark:bg-amber-900/50 dark:text-amber-100' },
-  in_progress: { label: 'Em andamento', tone: 'bg-amber-100 text-amber-900 dark:bg-amber-900/50 dark:text-amber-100' },
-  approved: { label: 'Concluída', tone: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-100' },
-  archived: { label: 'Arquivada', tone: 'bg-muted text-muted-foreground' },
-};
-
-/** Busca sem acento e sem diferenciar maiúsculas ("sao paulo" acha "São Paulo"). */
-const normalize = (value: string) =>
-  value.normalize('NFD').replace(/[̀-ͯ]/g, '').toLocaleLowerCase('pt-BR');
-
-/** "X de Y (Z%)": itens realizados sobre os itens visíveis e habilitados (sistema anterior). */
-function progressLabel(item: Preparation) {
-  return `${item.progress.realized ?? 0} de ${item.progress.total} (${item.progress.realized_percent ?? 0}%)`;
-}
-
+/**
+ * Kick-off de um projeto, aberto pela aba Kick-off (?id= traz o escolhido). A tela vai
+ * direto ao conteúdo: sem lista do projeto, abas ou bloco de empresa e unidades. Concluir,
+ * Reabrir e Arquivar ficam no próprio kick-off; os modelos, na aba Kick-off.
+ */
 export function ProjectPreparationPage() {
   const location = useLocation();
   const params = useParams();
   const projectId = Number(params.projectId);
   const kind: PreparationKind =
     params.kind === 'client-checklist' ? 'client_checklist' : 'kickoff';
-  const permissions = usePermissions();
   const context = usePreparationContext(projectId);
   const list = usePreparations(projectId);
-  const templates = usePreparationTemplates(
-    context.data?.project.organization_id,
-  );
-  // ?id= abre um kick-off específico (vindo da lista geral da aba Kick-off).
-  const [selected, setSelected] = useState<number | undefined>(() => {
+  const [selected] = useState<number | undefined>(() => {
     const id = Number(new URLSearchParams(location.search).get('id'));
     return Number.isSafeInteger(id) && id > 0 ? id : undefined;
   });
-  const [createOpen, setCreateOpen] = useState(false);
-  const [modelsOpen, setModelsOpen] = useState(false);
-  const [listHidden, setListHidden] = useState(false);
   const [message, setMessage] = useState('');
-  const [search, setSearch] = useState('');
-  const [showArchived, setShowArchived] = useState(false);
-  const [rowAction, setRowAction] = useState<{ instance: Preparation; action: PreparationAction }>();
   const ofKind = list.data?.items.filter((item) => item.kind === kind) ?? [];
-  const term = normalize(search.trim());
-  const items = ofKind
-    .filter((item) => showArchived || item.status !== 'archived')
-    .filter((item) => !term || normalize(item.title).includes(term))
-    .slice()
+  const first = ofKind
+    .filter((item) => item.status !== 'archived')
     .sort(
       (a, b) =>
         statusOrder[a.status] - statusOrder[b.status] ||
         String(b.scheduled_date ?? b.created_at).localeCompare(
           String(a.scheduled_date ?? a.created_at),
         ),
-    );
-  const selection = items.some((item) => item.id === selected)
+    )[0];
+  const selection = ofKind.some((item) => item.id === selected)
     ? selected
-    : items[0]?.id;
+    : first?.id;
   const detail = usePreparation(projectId, selection);
   // Com a tela parada, recarrega a cada 15 s e avisa quando outro usuário mudou algo.
   useAutoRefresh({
@@ -136,15 +96,6 @@ export function ProjectPreparationPage() {
     },
   });
   const title = `${kindLabels[kind]} · ${context.data?.project.name ?? 'Preparação do projeto'}`;
-  const canCreate =
-    permissions.hasPermission('project-preparation:edit') &&
-    Boolean(context.data) &&
-    canMutateProjectOperations(context.data!.project.status);
-  const operational = Boolean(context.data) && canMutateProjectOperations(context.data!.project.status);
-  const canApprove = permissions.hasPermission('project-preparation:approve') && operational;
-  const selectedItem = items.find((item) => item.id === selection);
-  const canDeleteSelected =
-    canCreate && Boolean(selectedItem) && ['draft', 'in_progress'].includes(selectedItem!.status);
   return (
     <PageContainer>
       <PageHeader
@@ -159,18 +110,6 @@ export function ProjectPreparationPage() {
           </Link>
         }
       />
-      <Tabs
-        tabs={[
-          {
-            label: 'Kick-off',
-            to: `/app/projects/${projectId}/preparation/kickoff`,
-          },
-          {
-            label: 'Checklist do cliente',
-            to: `/app/projects/${projectId}/preparation/client-checklist`,
-          },
-        ]}
-      />
       {context.isLoading || list.isLoading ? (
         <LoadingState label="Carregando preparação" />
       ) : context.isError || list.isError ? (
@@ -183,191 +122,6 @@ export function ProjectPreparationPage() {
         />
       ) : context.data ? (
         <>
-          <section className="premium-panel grid gap-4 p-5 sm:grid-cols-2 print:hidden">
-            <div>
-              <p className="eyebrow">Empresa</p>
-              <p className="mt-2 font-semibold">
-                {context.data.company?.name ?? 'Empresa não vinculada'}
-              </p>
-            </div>
-            <div>
-              <p className="eyebrow">Unidades do projeto</p>
-              {context.data.units.length ? (
-                <ul className="mt-2 grid gap-1 text-sm">
-                  {context.data.units.map((unit) => (
-                    <li key={unit.id}>
-                      {unit.name}
-                      <span className="text-muted-foreground">
-                        {' '}
-                        — {unit.address || 'Endereço não informado'}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="mt-2 text-sm text-muted-foreground">
-                  Nenhuma unidade vinculada.
-                </p>
-              )}
-            </div>
-          </section>
-          <DataPanel
-            className="print:hidden"
-            title={listTitles[kind]}
-            titleId="preparation-list-title"
-            count={`${items.length} ${kind === 'kickoff' ? 'kick-off(s)' : 'checklist(s)'}`}
-            hidden={listHidden}
-            onToggle={() => setListHidden((value) => !value)}
-            contentId="preparation-list"
-            extra={
-              <>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => setModelsOpen(true)}
-                >
-                  Modelos da organização
-                </Button>
-                {canCreate ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    disabled={!selectedItem || !canDeleteSelected}
-                    title={
-                      selectedItem && !canDeleteSelected
-                        ? 'Só é possível excluir um item em andamento; reabra antes se estiver concluído.'
-                        : undefined
-                    }
-                    onClick={() =>
-                      selectedItem && setRowAction({ instance: selectedItem, action: 'archive' })
-                    }
-                    className="border border-rose-300 bg-transparent text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-200 dark:hover:bg-rose-950/40"
-                  >
-                    Excluir
-                  </Button>
-                ) : null}
-                {canCreate ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={() => setCreateOpen(true)}
-                  >
-                    + {newLabels[kind]}
-                  </Button>
-                ) : null}
-              </>
-            }
-          >
-            <DataPanelFilters label={`Filtros de ${listTitles[kind]}`}>
-              <input
-                type="search"
-                aria-label="Buscar cliente"
-                placeholder="Buscar cliente…"
-                className="min-h-8 rounded-[6px] border border-input bg-background px-3 text-sm md:w-72"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-              />
-              <ViewToggle on={showArchived} onClick={() => setShowArchived((value) => !value)}>
-                Mostrar arquivados
-              </ViewToggle>
-            </DataPanelFilters>
-            {items.length ? (
-              <DataTable
-                bare
-                caption={listTitles[kind]}
-                items={items}
-                getKey={(item) => item.id}
-                columns={[
-                  {
-                    header: 'Cliente',
-                    cell: (item) => (
-                      <button
-                        type="button"
-                        aria-pressed={item.id === selection}
-                        onClick={() => {
-                          setSelected(item.id);
-                          setMessage('');
-                        }}
-                        className={cn(
-                          'text-left font-semibold hover:underline',
-                          item.id === selection
-                            ? 'text-primary'
-                            : 'text-foreground',
-                        )}
-                      >
-                        {item.title}
-                        {item.id === selection ? (
-                          <span className="ml-2 text-xs font-normal text-muted-foreground">
-                            (aberto)
-                          </span>
-                        ) : null}
-                      </button>
-                    ),
-                  },
-                  {
-                    header: 'Data',
-                    cell: (item) => formatDate(item.scheduled_date ?? item.created_at),
-                  },
-                  {
-                    header: 'Check list',
-                    numeric: true,
-                    cell: (item) => progressLabel(item),
-                  },
-                  {
-                    header: 'Situação',
-                    cell: (item) => (
-                      <span
-                        className={cn(
-                          'inline-flex rounded-full px-2.5 py-0.5 text-xs font-bold',
-                          listSituation[item.status].tone,
-                        )}
-                        title={statusLabels[item.status]}
-                      >
-                        {listSituation[item.status].label}
-                      </span>
-                    ),
-                  },
-                  {
-                    header: 'Ações',
-                    cell: (item) =>
-                      !canApprove || item.status === 'archived' ? null : item.status === 'approved' ? (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="secondary"
-                          title="Reabrir"
-                          aria-label={`Reabrir ${item.title}`}
-                          onClick={() => setRowAction({ instance: item, action: 'reopen' })}
-                        >
-                          Reabrir
-                        </Button>
-                      ) : (
-                        <Button
-                          type="button"
-                          size="sm"
-                          title="Marcar como concluído"
-                          aria-label={`Concluir ${item.title}`}
-                          onClick={() => setRowAction({ instance: item, action: 'approve' })}
-                          className="bg-emerald-600 text-white hover:bg-emerald-700"
-                        >
-                          ✓ Concluir
-                        </Button>
-                      ),
-                  },
-                ]}
-              />
-            ) : ofKind.length ? (
-              <p className="px-5 py-4 text-sm text-muted-foreground">
-                Nenhum {kind === 'kickoff' ? 'kick-off' : 'checklist'} encontrado.
-              </p>
-            ) : (
-              <EmptyState
-                title={`Nenhum ${kindLabels[kind]} criado`}
-                description={`Use “+ ${newLabels[kind]}” para começar.`}
-              />
-            )}
-          </DataPanel>
           {message ? (
             <p
               role="status"
@@ -376,7 +130,12 @@ export function ProjectPreparationPage() {
               {message}
             </p>
           ) : null}
-          {!items.length ? null : detail.isLoading ? (
+          {!selection ? (
+            <EmptyState
+              title={`Nenhum ${kindLabels[kind]} neste projeto`}
+              description="O kick-off é criado ao ativar o projeto."
+            />
+          ) : detail.isLoading ? (
             <LoadingState label="Carregando respostas" />
           ) : detail.isError ? (
             <ErrorState
@@ -390,67 +149,6 @@ export function ProjectPreparationPage() {
               instance={detail.data}
               context={context.data}
               onMessage={setMessage}
-            />
-          ) : null}
-          {createOpen ? (
-            templates.isLoading ? (
-              <ModalForm
-                open
-                title="Nova preparação"
-                onOpenChange={setCreateOpen}
-              >
-                <LoadingState label="Carregando modelos" />
-              </ModalForm>
-            ) : templates.isError ? (
-              <ModalForm
-                open
-                title="Nova preparação"
-                onOpenChange={setCreateOpen}
-              >
-                <ErrorState
-                  message={(templates.error as Error).message}
-                  onRetry={() => templates.refetch()}
-                />
-              </ModalForm>
-            ) : (
-              <CreatePreparationForm
-                key={kind}
-                projectId={projectId}
-                kind={kind}
-                context={context.data}
-                templates={(templates.data?.items ?? []).filter(
-                  (template) => template.kind === kind && !template.archived_at,
-                )}
-                onClose={() => setCreateOpen(false)}
-                onCreated={(id) => {
-                  setSelected(id);
-                  setCreateOpen(false);
-                  setMessage(
-                    `${kindLabels[kind]} criado.`,
-                  );
-                }}
-              />
-            )
-          ) : null}
-          {rowAction ? (
-            <PreparationActionDialog
-              key={`${rowAction.instance.id}-${rowAction.action}`}
-              projectId={projectId}
-              instance={rowAction.instance}
-              action={rowAction.action}
-              onClose={() => setRowAction(undefined)}
-              onDone={(text) => {
-                setRowAction(undefined);
-                setMessage(text);
-              }}
-            />
-          ) : null}
-          {modelsOpen ? (
-            <TemplateManager
-              organizationId={context.data.project.organization_id}
-              kind={kind}
-              canEdit={permissions.hasPermission('project-preparation:edit')}
-              onClose={() => setModelsOpen(false)}
             />
           ) : null}
         </>
@@ -541,7 +239,8 @@ function PreparationDetail({
           O status atual do projeto permite apenas consulta da preparação.
         </p>
       ) : null}
-      <div className="grid gap-4 lg:grid-cols-2">
+      {/* Fora da tela (já está no título e nos números abaixo); fica só como cabeçalho da impressão. */}
+      <div className="hidden gap-4 print:grid print:grid-cols-2">
         <ProgressCard
           label="Itens realizados"
           value={instance.progress.realized_percent ?? 0}

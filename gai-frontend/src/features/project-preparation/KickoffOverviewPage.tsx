@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { DataPanel, DataPanelFilters } from "@/components/base/DataPanel";
 import { DataTable } from "@/components/base/DataTable";
 import { PageContainer } from "@/components/base/PageContainer";
@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/base/PageHeader";
 import { Pagination } from "@/components/base/Pagination";
 import { EmptyState, ErrorState, LoadingState } from "@/components/base/States";
 import { Button } from "@/components/ui/button";
+import { useAuth } from "@/features/auth/AuthContext";
 import { usePermissions } from "@/features/auth/usePermissions";
 import { rememberProject } from "@/features/projects/projectArea";
 import { cn } from "@/utils/cn";
@@ -16,6 +17,7 @@ import {
   type PreparationAction,
 } from "./PreparationActionDialog";
 import { usePreparationOverview } from "./preparationQueries";
+import { TemplateManager } from "./TemplateManager";
 import type { PreparationOverviewItem } from "./preparationTypes";
 
 type SituationFilter = "" | "open" | "approved";
@@ -56,6 +58,8 @@ export function KickoffOverviewPage() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const permissions = usePermissions();
+  const organizationId = useAuth().user?.organization_id ?? null;
+  const [modelsOpen, setModelsOpen] = useState(false);
   const status = (
     ["open", "approved"].includes(params.get("situacao") ?? "")
       ? params.get("situacao")
@@ -86,14 +90,18 @@ export function KickoffOverviewPage() {
     <PageContainer>
       <PageHeader
         title="Kick-off"
-        description="Kick-offs de todos os projetos. Clique no cliente para abrir o kick-off; para criar um novo, escolha o projeto."
+        description="Kick-offs de todos os projetos. Clique no cliente para abrir o kick-off."
         action={
-          <Link
-            to="/app/projects/kickoff/projetos?escolher=1"
-            className="inline-flex min-h-9 items-center rounded-[7px] border border-input px-3 text-sm font-semibold text-primary hover:bg-primary-subtle"
-          >
-            Abrir por projeto
-          </Link>
+          organizationId ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => setModelsOpen(true)}
+            >
+              Modelos da organização
+            </Button>
+          ) : undefined
         }
       />
       {message ? (
@@ -158,7 +166,7 @@ export function KickoffOverviewPage() {
             ) : (
               <EmptyState
                 title="Nenhum kick-off criado"
-                description="O kick-off é criado ao ativar o projeto, ou pelo projeto em “Abrir por projeto”."
+                description="O kick-off é criado ao ativar o projeto."
               />
             )
           ) : (
@@ -267,6 +275,14 @@ export function KickoffOverviewPage() {
             setRowAction(undefined);
             setMessage(text);
           }}
+        />
+      ) : null}
+      {modelsOpen && organizationId ? (
+        <TemplateManager
+          organizationId={organizationId}
+          kind="kickoff"
+          canEdit={permissions.hasPermission("project-preparation:edit")}
+          onClose={() => setModelsOpen(false)}
         />
       ) : null}
     </PageContainer>
