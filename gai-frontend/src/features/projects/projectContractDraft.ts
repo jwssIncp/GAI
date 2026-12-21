@@ -56,6 +56,7 @@ export function contractDraftFromForm(
     recurring: values.get("contract_recurring") ? true : null,
     services: values.getAll("contract_service").map(String),
     estimated_assets: integer("contract_estimated_assets"),
+    budgeted_months: integer("contract_budgeted_months"),
     scope: null,
     commercial_terms: null,
   };
@@ -95,6 +96,7 @@ function comparable(draft: Partial<ProjectContractDraft>) {
     draft.recurring ? true : null,
     [...(draft.services ?? [])].sort(),
     draft.estimated_assets ?? null,
+    draft.budgeted_months ?? null,
   ]);
 }
 

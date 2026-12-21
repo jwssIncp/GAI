@@ -290,6 +290,13 @@ export function ProjectForm({
         if (!draft.segment) errors.segment = "Informe o segmento.";
         if (!draft.original_value)
           errors.original_value = "Informe o valor do contrato.";
+        if (
+          draft.budgeted_months != null &&
+          (!Number.isInteger(draft.budgeted_months) ||
+            draft.budgeted_months < 1 ||
+            draft.budgeted_months > 120)
+        )
+          errors.budgeted_months = "Informe de 1 a 120 meses.";
         contractDraft = draft;
       }
     }
@@ -862,6 +869,7 @@ export function ProjectForm({
                 <Commercial disabled={!canEditContract}>
                   <CommercialMoreFields
                     initial={saved}
+                    errors={commercialErrors}
                     locked={locked}
                     creating={creating || !saved}
                   />

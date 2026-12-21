@@ -147,6 +147,13 @@ export class ContractDataDto {
   state?: BrazilianState | null;
   /** Local da vistoria. */
   @IsOptional() @IsString() @MaxLength(120) survey_location?: string | null;
+  /** Quantidade de meses orçados para o projeto ("Qtde. meses orçado"). */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(120)
+  budgeted_months?: number | null;
   /** Há comissão de parceiro neste contrato. */
   @IsOptional()
   @IsIn(PARTNER_COMMISSION_OPTIONS)

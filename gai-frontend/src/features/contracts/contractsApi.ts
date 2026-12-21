@@ -101,6 +101,8 @@ export interface ContractData {
   survey_location?: string | null;
   /** Comissão de parceiro: sim ou não. */
   partner_commission?: "yes" | "no" | null;
+  /** Quantidade de meses orçados ("Qtde. meses orçado"). */
+  budgeted_months?: number | null;
   status: string;
 }
 export interface ContractSnapshot extends ContractData {

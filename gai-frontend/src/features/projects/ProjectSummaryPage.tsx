@@ -1,153 +1,118 @@
+import { AlertTriangle } from "lucide-react";
+import type { ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Link, useLocation, useParams } from "react-router-dom";
+import { ApiError } from "@/api/http";
+import { EmptyState, ErrorState, LoadingState } from "@/components/base/States";
+import { PageContainer } from "@/components/base/PageContainer";
+import { PageHeader } from "@/components/base/PageHeader";
+import { StatusBadge } from "@/components/base/StatusBadge";
+import { PermissionGate } from "@/features/auth/PermissionGate";
+import { usePermissions } from "@/features/auth/usePermissions";
 import {
-  AlertTriangle,
-  CircleDollarSign,
-  FileDown,
-  FileSpreadsheet,
-  FileUp,
-  Image,
-  ListChecks,
-  Plus,
-  UserPlus,
-} from 'lucide-react';
-import { useEffect, type ReactNode } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { companiesApi, organizationsApi } from '@/api/endpoints';
-import { ApiError } from '@/api/http';
-import { MetricCard, ProgressCard } from '@/components/base/Cards';
-import { EmptyState, ErrorState, LoadingState } from '@/components/base/States';
-import { PageContainer } from '@/components/base/PageContainer';
-import { PageHeader } from '@/components/base/PageHeader';
-import { StatusBadge } from '@/components/base/StatusBadge';
-import { PermissionGate } from '@/features/auth/PermissionGate';
-import { usePermissions } from '@/features/auth/usePermissions';
-import { ProjectFieldAgentsPanel } from '@/features/field-agents/ProjectFieldAgentsPanel';
-import { cn } from '@/utils/cn';
-import { formatDateTime, formatMoney } from '@/utils/format';
-import type { Project, ProjectStatus, ProjectSummary } from '@/types/api';
-import { ProjectLifecycleActions } from './ProjectLifecycleActions';
-import { formatProjectDate } from './projectFields';
-import { ProjectRegistrationDetails } from './ProjectRegistrationDetails';
-import { ProjectUnitsPanel } from './ProjectUnitsPanel';
-import { canMutateProjectOperations } from './projectLifecycle';
-import { projectTabAlerts } from './projectNavigation';
-import { useProject, useProjectDashboard } from './projectQueries';
+  contractsApi,
+  payerLabel,
+  type Contract,
+} from "@/features/contracts/contractsApi";
+import { ProjectFieldAgentsPanel } from "@/features/field-agents/ProjectFieldAgentsPanel";
+import { financeSettingsApi } from "@/features/finance-settings/financeSettingsApi";
+import { cn } from "@/utils/cn";
+import { formatDateTime, formatMoney } from "@/utils/format";
+import type { Project } from "@/types/api";
+import { ProjectLifecycleActions } from "./ProjectLifecycleActions";
+import { ProjectRegistrationHistory } from "./ProjectRegistrationDetails";
+import { ProjectUnitsPanel } from "./ProjectUnitsPanel";
+import { mainContract, projectServiceOptions } from "./projectContractDraft";
+import {
+  formatProjectDate,
+  projectOpenReasonLabels,
+  projectTypeLabels,
+} from "./projectFields";
+import { canMutateProjectOperations } from "./projectLifecycle";
+import { projectTabAlerts } from "./projectNavigation";
+import { useProject, useProjectDashboard } from "./projectQueries";
+import {
+  fieldDays,
+  formatOneDecimal,
+  monthsBetween,
+  useProjectIndicators,
+} from "./projectIndicators";
 
-const projectStatusLabels: Record<ProjectStatus, string> = {
-  draft: 'Rascunho',
-  active: 'Ativo',
-  paused: 'Pausado',
-  inactive: 'Inativo',
-  finished: 'Finalizado',
-  cancelled: 'Cancelado',
-  archived: 'Arquivado',
-};
-
-const lockedStatuses: ProjectStatus[] = ['finished', 'cancelled', 'archived', 'inactive'];
-
-type Alert = {
-  title: string;
-  description: string;
-  tone?: 'warning' | 'danger' | 'info';
-};
-
+/**
+ * Resumo do projeto: só os dados cadastrais, no padrão da aba Projetos do
+ * Netlify (linha do projeto + detalhe). Indicadores ficam no Dashboard e cada
+ * operação no seu módulo. Com a âncora #inventariantes a mesma rota é a aba
+ * "Equipe de campo".
+ */
 export function ProjectSummaryPage() {
   const projectId = Number(useParams().projectId);
-  const enabled = Number.isFinite(projectId);
-  const project = useProject(enabled ? projectId : undefined);
-  const dashboard = useProjectDashboard(enabled ? projectId : undefined);
-  const projectData = project.data;
-  const data = dashboard.data;
-  const title = projectData?.name ?? data?.project.name ?? 'Workspace do projeto';
+  const project = useProject(
+    Number.isFinite(projectId) ? projectId : undefined,
+  );
   const { hash } = useLocation();
-  useEffect(() => {
-    if (projectData && data && ['#unidades', '#inventariantes', '#configuracoes'].includes(hash)) {
-      document.getElementById(hash.slice(1))?.scrollIntoView?.({ block: 'start' });
-    }
-  }, [hash, projectData, data]);
+  const data = project.data;
+  const fieldTeam = hash === "#inventariantes";
 
   return (
     <PageContainer>
       <PageHeader
-        title={title}
-        description="Workspace operacional do projeto, com indicadores consolidados e atalhos para os módulos de campo."
-        action={projectData ? <ProjectActions project={projectData} /> : null}
+        title={data?.name ?? "Projeto"}
+        description={
+          fieldTeam
+            ? "Inventariantes vinculados a este projeto."
+            : "Dados cadastrais do projeto."
+        }
+        action={data && !fieldTeam ? <ProjectActions project={data} /> : null}
       />
-      {project.isLoading || dashboard.isLoading ? <LoadingState label="Carregando workspace do projeto" /> : null}
-      {project.isError ? <ProjectError error={project.error} onRetry={() => project.refetch()} /> : null}
-      {!project.isError && dashboard.isError ? <ProjectError error={dashboard.error} onRetry={() => dashboard.refetch()} /> : null}
-      {!project.isLoading && !dashboard.isLoading && !project.isError && !dashboard.isError && !projectData && !data ? (
-        <EmptyState title="Projeto não encontrado" description="O projeto solicitado não existe ou não está disponível para este usuário." />
+      {project.isLoading ? <LoadingState label="Carregando projeto" /> : null}
+      {project.isError ? (
+        <ProjectError
+          error={project.error}
+          onRetry={() => void project.refetch()}
+        />
       ) : null}
-      {projectData ? <ProjectRegistrationDetails project={projectData} /> : null}
-      {projectData && data ? <ProjectWorkspace project={projectData} summary={data} /> : null}
+      {!project.isLoading && !project.isError && !data ? (
+        <EmptyState
+          title="Projeto não encontrado"
+          description="O projeto solicitado não existe ou não está disponível para este usuário."
+        />
+      ) : null}
+      {data && fieldTeam ? (
+        <PermissionGate permissions={["project-field-agents:read"]}>
+          <ProjectFieldAgentsPanel project={data} />
+        </PermissionGate>
+      ) : null}
+      {data && !fieldTeam ? (
+        <div className="grid gap-6">
+          <ProjectOverview project={data} />
+          <ProjectIndicators project={data} />
+          <PermissionGate permissions={["project-units:read"]}>
+            <ProjectUnitsPanel project={data} />
+          </PermissionGate>
+          <ProjectMoreDetails project={data} />
+          <ProjectModules projectId={data.id} />
+          <ProjectRegistrationHistory project={data} />
+        </div>
+      ) : null}
     </PageContainer>
-  );
-}
-
-function ProjectWorkspace({ project, summary }: { project: Project; summary: ProjectSummary }) {
-  const alerts = buildAlerts(project, summary);
-  return (
-    <div className="grid gap-6">
-      <ProjectHero project={project} summary={summary} />
-      <MetricGrid summary={summary} />
-      <ProjectProgress project={project} summary={summary} />
-      <OperationalAlerts alerts={alerts} />
-      <QuickActions project={project} />
-      <ModuleSummary projectId={project.id} summary={summary} />
-      <RecentActivity activity={summary.recent_activity} />
-      <PermissionGate permissions={['project-units:read']}>
-        <ProjectUnitsPanel project={project} />
-      </PermissionGate>
-      <PermissionGate permissions={['project-field-agents:read']}>
-        <ProjectFieldAgentsPanel project={project} />
-      </PermissionGate>
-      <ProjectSettings project={project} />
-    </div>
-  );
-}
-
-function ProjectHero({ project, summary }: { project: Project; summary: ProjectSummary }) {
-  return (
-    <section className="premium-panel relative grid gap-6 overflow-hidden p-5 sm:p-7 lg:grid-cols-[1.2fr_0.8fr]">
-      <div className="relative z-10 grid gap-5">
-        <div className="flex flex-wrap items-center gap-3">
-          <StatusBadge value={project.status} />
-          <span className="text-xs font-semibold text-muted-foreground">Status: {projectStatusLabels[project.status] ?? project.status}</span>
-        </div>
-        <p className="max-w-3xl text-sm leading-7 text-muted-foreground">
-          {project.description || 'Projeto sem descrição cadastrada.'}
-        </p>
-        <dl className="grid gap-3 text-sm sm:grid-cols-2 xl:grid-cols-4">
-          <ProjectContextInfo project={project} />
-          <Info label="Início" value={formatProjectDate(project.start_date)} />
-          <Info label="Término" value={formatProjectDate(project.end_date)} />
-          <Info label="Criado em" value={formatDateTime(project.created_at)} />
-          <Info label="Atualizado em" value={formatDateTime(project.updated_at)} />
-          <Info label="Avaliados" value={`${summary.inventory.evaluated_items}/${summary.inventory.total_items}`} />
-          <Info label="Inventariantes ativos" value={summary.field_agents.active_field_agents} />
-        </dl>
-      </div>
-      <div className="relative z-10 grid content-start gap-4 rounded-2xl border border-primary/15 bg-gradient-to-br from-primary-subtle via-card/80 to-accent/55 p-5 shadow-inner-highlight dark:from-primary/10 dark:via-card/75 dark:to-accent/30">
-        <div>
-          <p className="eyebrow">Pulso do projeto</p>
-          <p className="mt-1.5 text-sm font-bold">Saude operacional</p>
-        </div>
-        <ProgressCard label="Inventário avaliado" value={Number(summary.inventory.progress_percentage ?? 0)} />
-        <p className="text-sm leading-6 text-muted-foreground">
-          {summary.inventory.pending_items} itens pendentes, {summary.pending_issues.open_pending_issues} pendências abertas e {summary.images.total_images} imagens registradas.
-        </p>
-      </div>
-    </section>
   );
 }
 
 function ProjectActions({ project }: { project: Project }) {
   const location = useLocation();
+  const back = encodeURIComponent(
+    location.pathname + location.search + location.hash,
+  );
   return (
     <div className="flex flex-wrap gap-2">
       {canMutateProjectOperations(project.status) ? (
-        <PermissionGate permissions={['projects:update']}>
-          <LinkButton to={`/app/projects?edit=${project.id}&return_to=${encodeURIComponent(location.pathname + location.search + location.hash)}`} label="Editar projeto" />
+        <PermissionGate permissions={["projects:update"]}>
+          <Link
+            className="inline-flex h-10 items-center justify-center rounded-lg border border-border/70 bg-card/80 px-4 text-sm font-semibold text-foreground shadow-panel transition hover:border-primary/25 hover:bg-primary-subtle hover:text-primary"
+            to={`/app/projects?edit=${project.id}&return_to=${back}`}
+          >
+            Editar projeto
+          </Link>
         </PermissionGate>
       ) : null}
       <ProjectLifecycleActions project={project} />
@@ -155,276 +120,548 @@ function ProjectActions({ project }: { project: Project }) {
   );
 }
 
-function MetricGrid({ summary }: { summary: ProjectSummary }) {
-  const financial = summary.financial;
-  const imports = summary.imports;
-  const exports = summary.exports;
-  return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <MetricCard label="Total de itens" value={summary.inventory.total_items} hint={`${summary.inventory.evaluated_items} avaliados`} icon={<ListChecks size={18} />} />
-      <MetricCard label="Itens pendentes" value={summary.inventory.pending_items} hint={`${summary.inventory.divergent_items} divergentes`} />
-      <MetricCard label="Imagens" value={summary.images.total_images} hint={`${summary.images.pending_upload_images} pendentes de upload`} icon={<Image size={18} />} />
-      <MetricCard label="Base contábil" value={summary.accounting.total_accounting_items} hint={`${summary.accounting.matched_accounting_items} conciliados`} icon={<FileSpreadsheet size={18} />} />
-      <MetricCard label="Pendências abertas" value={summary.pending_issues.open_pending_issues} hint={`${summary.pending_issues.critical_pending_issues} críticas`} icon={<AlertTriangle size={18} />} />
-      <MetricCard label="Financeiro total" value={financial ? formatMoney(financial.financial_total_amount) : 'Pendente'} hint={financial ? `${financial.pending_payments} pagamentos pendentes` : 'Indicador ainda indisponível.'} icon={<CircleDollarSign size={18} />} />
-      <MetricCard label="Importações em processamento" value={imports?.processing_import_sessions ?? 'Pendente'} hint={imports ? `${imports.failed_import_sessions} com falha` : 'Indicador ainda indisponível.'} icon={<FileUp size={18} />} />
-      <MetricCard label="Exportações concluídas" value={exports?.finished_export_jobs ?? 0} hint={exports ? `${exports.failed_export_jobs} com falha` : 'Nenhum job registrado.'} icon={<FileDown size={18} />} />
-    </div>
-  );
-}
-
-function ProjectProgress({ project, summary }: { project: Project; summary: ProjectSummary }) {
-  const locked = lockedStatuses.includes(project.status);
-  return (
-    <section className="premium-panel grid gap-6 p-5 sm:p-6 lg:grid-cols-[0.8fr_1.2fr]">
-      <div>
-        <p className="eyebrow">Performance</p>
-        <h2 className="mt-2 text-lg font-bold tracking-tight">Progresso do projeto</h2>
-        <p className="mt-2 text-sm leading-6 text-muted-foreground">
-          Percentual calculado a partir dos itens avaliados sobre o total operacional.
-        </p>
-      </div>
-      <div className="grid gap-3">
-        <ProgressCard label="Itens avaliados" value={Number(summary.inventory.progress_percentage ?? 0)} />
-        <p className="rounded-xl border border-border/60 bg-muted/35 p-3 text-sm leading-6 text-muted-foreground">
-          Status operacional: <span className="font-medium text-foreground">{projectStatusLabels[project.status] ?? project.status}</span>.
-          {locked ? ' Ações operacionais devem ser revisadas antes de continuar.' : ' Projeto apto para operação conforme permissões do usuário.'}
-        </p>
-      </div>
-    </section>
-  );
-}
-
-function OperationalAlerts({ alerts }: { alerts: Alert[] }) {
-  if (!alerts.length) {
-    return (
-      <section className="premium-panel p-5 sm:p-6">
-        <p className="eyebrow">Monitoramento</p>
-        <h2 className="mt-2 text-lg font-bold tracking-tight">Alertas operacionais</h2>
-        <p className="mt-2 text-sm text-muted-foreground">Nenhum alerta operacional disponível com as métricas atuais.</p>
-      </section>
-    );
-  }
-  return (
-    <section className="grid gap-4">
-      <div>
-        <p className="eyebrow">Monitoramento</p>
-        <h2 className="mt-2 text-lg font-bold tracking-tight">Alertas operacionais</h2>
-      </div>
-      <div className="grid gap-3 lg:grid-cols-2">
-        {alerts.map((alert) => (
-          <div key={alert.title} className={cn('relative overflow-hidden rounded-xl border bg-card/80 p-4 shadow-panel', alert.tone === 'danger' ? 'border-destructive/30 bg-destructive/[0.035]' : alert.tone === 'warning' ? 'border-warning/30 bg-warning-subtle/40' : 'border-info/25 bg-info-subtle/35')}>
-            <span className={cn('absolute inset-y-0 left-0 w-1', alert.tone === 'danger' ? 'bg-destructive' : alert.tone === 'warning' ? 'bg-warning' : 'bg-info')} aria-hidden="true" />
-            <div className="flex items-center gap-2 font-semibold">
-              <AlertTriangle className={cn(alert.tone === 'danger' ? 'text-destructive' : alert.tone === 'warning' ? 'text-warning' : 'text-info')} size={16} /> {alert.title}
-            </div>
-            <p className="mt-1 text-sm text-muted-foreground">{alert.description}</p>
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function QuickActions({ project }: { project: Project }) {
-  const navigate = useNavigate();
-  const locked = lockedStatuses.includes(project.status);
-  const actions = [
-    { label: 'Novo item', to: `/app/projects/${project.id}/inventory-items?new=1`, permissions: ['inventory-items:create'], icon: <Plus size={18} /> },
-    { label: 'Nova sessão de inventário', to: `/app/projects/${project.id}/inventory/sessions?new=1`, permissions: ['inventory-sessions:create'], icon: <Plus size={18} /> },
-    { label: 'Importar base contábil', to: `/app/projects/${project.id}/accounting-items?import=1`, permissions: ['inventory-accounting-items:import'], icon: <FileSpreadsheet size={18} /> },
-    { label: 'Gerar pendências', to: `/app/projects/${project.id}/pending-issues?generate=1`, permissions: ['inventory-pending-issues:generate'], icon: <AlertTriangle size={18} /> },
-    { label: 'Nova despesa', to: `/app/projects/${project.id}/finance?new=1`, permissions: ['expenses:create'], icon: <CircleDollarSign size={18} /> },
-    { label: 'Novo pagamento', to: `/app/projects/${project.id}/finance/remuneration?new=1`, permissions: ['payments:create'], icon: <CircleDollarSign size={18} /> },
-    { label: 'Nova exportação', to: `/app/projects/${project.id}/export-jobs?new=1`, permissions: ['export-jobs:create'], icon: <FileDown size={18} /> },
-    { label: 'Nova importação', to: `/app/projects/${project.id}/import-sessions?new=1`, permissions: ['import-sessions:create'], icon: <FileUp size={18} /> },
-    { label: 'Vincular inventariante', to: '#inventariantes', permissions: ['project-field-agents:assign'], icon: <UserPlus size={18} /> },
-  ];
-  return (
-    <section className="grid gap-4">
-      <div>
-        <p className="eyebrow">Produtividade</p>
-        <h2 className="mt-2 text-lg font-bold tracking-tight">Ações rápidas</h2>
-        <p className="mt-1 text-sm text-muted-foreground">{locked ? 'Projeto bloqueado operacionalmente; atalhos ficam sinalizados.' : 'Atalhos respeitam permissões e levam aos fluxos existentes.'}</p>
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {actions.map((action) => (
-          <PermissionGate key={action.label} permissions={action.permissions}>
-            <button type="button" className="group flex min-h-24 items-center gap-3 rounded-xl border border-border/70 bg-card/80 p-4 text-left shadow-panel transition duration-200 hover:-translate-y-0.5 hover:border-primary/30 hover:bg-primary-subtle hover:shadow-elevated disabled:cursor-not-allowed disabled:opacity-50" disabled={locked && action.label !== 'Nova exportação'} onClick={() => navigate(action.to)}>
-              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent text-accent-foreground transition group-hover:scale-105">{action.icon}</span>
-              <span>
-                <span className="block text-sm font-semibold">{action.label}</span>
-                <span className="mt-1 block text-xs text-muted-foreground">Abrir módulo</span>
-              </span>
-            </button>
-          </PermissionGate>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function ModuleSummary({ projectId, summary }: { projectId: number; summary: ProjectSummary }) {
-  // Remuneração e Despesas saíram da barra do Painel Geral: o alerta ⚠ delas (só para quem
-  // aprova ou reprograma) passa a aparecer no cartão do módulo, com a mesma regra da barra.
+/** Contrato principal do projeto, só para quem pode ver contratos. */
+function useMainContract(projectId: number) {
   const { hasPermission } = usePermissions();
-  const alerts = projectTabAlerts(summary, {
-    approvePayments: hasPermission('payments:approve'),
-    approveExpenses: hasPermission('expenses:approve'),
-    reschedulePayments: hasPermission('payments:reschedule'),
+  const enabled = hasPermission("contracts:read");
+  const contracts = useQuery({
+    queryKey: ["contracts", projectId],
+    queryFn: () => contractsApi.list(projectId),
+    enabled,
   });
-  const modules: Array<{ title: string; description: string; to: string; permissions: string[]; alert?: string }> = [
-    { title: 'Itens inventariados', description: `${summary.inventory.pending_items} pendentes, ${summary.inventory.divergent_items} divergentes e ${summary.inventory.not_found_items} não encontrados.`, to: `/app/projects/${projectId}/inventory-items`, permissions: ['inventory-items:read'] },
-    { title: 'Inventário operacional', description: 'Sessões, rodadas, observações, reinventários e conciliações versionadas.', to: `/app/projects/${projectId}/inventory/sessions`, permissions: ['inventory-sessions:read'] },
-    { title: 'Base contábil', description: `${summary.accounting.total_accounting_items} itens, ${summary.accounting.matched_accounting_items} conciliados e ${summary.accounting.divergent_accounting_items} divergentes.`, to: `/app/projects/${projectId}/accounting-items`, permissions: ['inventory-accounting-items:read'] },
-    { title: 'Pendências', description: `${summary.pending_issues.open_pending_issues} abertas, ${summary.pending_issues.resolved_pending_issues} resolvidas e ${summary.pending_issues.critical_pending_issues} críticas.`, to: `/app/projects/${projectId}/pending-issues`, permissions: ['inventory-pending-issues:read'] },
-    { title: 'Contratos', description: 'Contratos do projeto, aditivos e indicadores comerciais.', to: `/app/projects/${projectId}/contracts`, permissions: ['contracts:read'] },
-    { title: 'Remuneração', description: 'Diárias dos inventariantes no projeto, aprovação e pagamento.', to: `/app/projects/${projectId}/finance/remuneration`, permissions: ['payments:read'], alert: alerts.remuneration?.description },
-    { title: 'Financeiro', description: summary.financial ? `${formatMoney(summary.financial.financial_total_amount)} em pagamentos e despesas.` : 'Resumo financeiro não retornado pelo dashboard.', to: `/app/projects/${projectId}/finance`, permissions: ['payments:read', 'expenses:read'], alert: alerts.finance?.description },
-    { title: 'Prestação de contas', description: 'Despesas elegíveis, fechamento e parcelas com total calculado pelo sistema.', to: `/app/projects/${projectId}/finance/accountabilities`, permissions: ['expense-accountabilities:read'] },
-    { title: 'Importações', description: summary.imports ? `${summary.imports.total_import_sessions} sessões, ${summary.imports.processing_import_sessions} em processamento e ${summary.imports.failed_import_sessions} com falha.` : 'Resumo de importações não retornado pelo dashboard.', to: `/app/projects/${projectId}/import-sessions`, permissions: ['import-sessions:read'] },
-    { title: 'Exportações', description: summary.exports ? `${summary.exports.total_export_jobs} jobs, ${summary.exports.finished_export_jobs} concluídos e ${summary.exports.failed_export_jobs} com falha.` : 'Nenhuma exportação registrada.', to: `/app/projects/${projectId}/export-jobs`, permissions: ['export-jobs:read'] },
-  ];
-  return (
-    <section className="grid gap-4">
-      <div>
-        <p className="eyebrow">Módulos conectados</p>
-        <h2 className="mt-2 text-lg font-bold tracking-tight">Resumo por módulo</h2>
-      </div>
-      <div className="grid gap-3 lg:grid-cols-2">
-        {modules.map((module) => (
-          <PermissionGate key={module.title} permissions={module.permissions}>
-            <Link className="interactive-card premium-panel group p-5" to={module.to}>
-              <div className="flex items-center justify-between gap-4">
-                <h3 className="font-semibold">{module.title}</h3>
-                <span className="grid size-7 place-items-center rounded-lg bg-muted text-muted-foreground transition group-hover:bg-primary group-hover:text-primary-foreground">→</span>
-              </div>
-              <p className="mt-2 text-sm leading-6 text-muted-foreground">{module.description}</p>
-              {module.alert ? (
-                <p className="mt-2 flex items-center gap-1.5 text-sm font-medium text-destructive">
-                  <AlertTriangle size={14} aria-hidden="true" /> Atenção: {module.alert}
-                </p>
-              ) : null}
-            </Link>
-          </PermissionGate>
-        ))}
-      </div>
-    </section>
-  );
+  return {
+    enabled,
+    contracts,
+    contract: mainContract(contracts.data ?? []),
+  };
 }
 
-function RecentActivity({ activity }: { activity?: ProjectSummary['recent_activity'] }) {
-  const rows = [
-    { label: 'Último item criado', value: activity?.last_inventory_item_created_at },
-    { label: 'Último item atualizado', value: activity?.last_inventory_item_updated_at },
-    { label: 'Última importação finalizada', value: activity?.last_import_finished_at },
-    { label: 'Última exportação finalizada', value: activity?.last_export_finished_at },
-    { label: 'Última pendência criada', value: activity?.last_pending_issue_created_at },
-    { label: 'Último pagamento atualizado', value: activity?.last_payment_updated_at },
-  ];
-  const hasAny = rows.some((row) => row.value);
-  return (
-    <section className="premium-panel p-5 sm:p-6">
-      <p className="eyebrow">Timeline</p>
-      <h2 className="mt-2 text-lg font-bold tracking-tight">Atividades recentes</h2>
-      {!activity || !hasAny ? (
-        <p className="mt-2 text-sm text-muted-foreground">O histórico detalhado de atividades ainda não está disponível. Por enquanto, aparecem apenas alguns marcos do projeto.</p>
-      ) : (
-        <dl className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {rows.map((row) => <Info key={row.label} label={row.label} value={formatDateTime(row.value)} />)}
-        </dl>
-      )}
-    </section>
+/** Rótulo da origem comercial pelos parâmetros financeiros (se puder lê-los). */
+function useOriginLabel(contract: Contract | null) {
+  const { hasPermission } = usePermissions();
+  const code = contract?.data.commercial_origin_code ?? null;
+  const settings = useQuery({
+    queryKey: ["finance-settings"],
+    queryFn: financeSettingsApi.overview,
+    enabled: Boolean(code) && hasPermission("finance-settings:read"),
+  });
+  if (!contract) return null;
+  const origin = settings.data?.current?.values.commercial_origins.find(
+    (item) => item.code === code,
   );
+  return origin?.label ?? contract.data.commercial_origin ?? code;
 }
 
-function ProjectSettings({ project }: { project: Project }) {
-  const settings = project.settings && Object.keys(project.settings).length ? project.settings : null;
+function ProjectOverview({ project }: { project: Project }) {
+  const { enabled, contracts, contract } = useMainContract(project.id);
+  const origin = useOriginLabel(contract);
+  const data = contract?.data;
+  const open = project.status !== "finished" && project.status !== "cancelled";
+  const value = data?.current_value ?? data?.original_value ?? null;
+  const extra =
+    data?.current_value && data.original_value
+      ? Number(data.current_value) - Number(data.original_value)
+      : 0;
+  const perTag =
+    value && data?.estimated_assets
+      ? Number(value) / data.estimated_assets
+      : null;
+  const sector =
+    data?.client_sector === "public"
+      ? "Público"
+      : data?.client_sector === "private"
+        ? "Privado"
+        : null;
+
   return (
-    <section id="configuracoes" className="premium-panel scroll-mt-52 p-5 sm:p-6">
-      <p className="eyebrow">Configurações</p>
-      <h2 className="mt-2 text-lg font-bold tracking-tight">Configurações operacionais</h2>
-      <p className="mt-2 text-sm leading-6 text-muted-foreground">Nenhuma configuração operacional suportada pode ser alterada nesta versão.</p>
-      {settings ? (
-        <details className="mt-4 rounded-xl border border-border/60 bg-muted/25 p-4">
-          <summary className="cursor-pointer text-sm font-semibold">Dados legados somente para consulta</summary>
-          <pre className="mt-3 overflow-x-auto whitespace-pre-wrap text-xs text-muted-foreground">{JSON.stringify(settings, null, 2)}</pre>
-        </details>
+    <section
+      className="premium-panel p-5 sm:p-6"
+      aria-labelledby="project-overview-heading"
+    >
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 id="project-overview-heading" className="text-lg font-bold">
+          Projeto
+        </h2>
+        <StatusBadge value={project.status} />
+      </div>
+      {enabled && contracts.isLoading ? (
+        <LoadingState label="Carregando dados do contrato" />
+      ) : null}
+      {enabled && contracts.isError ? (
+        <ErrorState
+          message="Não foi possível carregar os dados do contrato."
+          onRetry={() => void contracts.refetch()}
+        />
+      ) : null}
+      <dl className="mt-5 grid gap-x-5 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
+        {open ? (
+          <Item
+            label="Motivo (se em aberto)"
+            value={
+              project.open_reason
+                ? projectOpenReasonLabels[project.open_reason]
+                : null
+            }
+          />
+        ) : null}
+        <Item label="Empresa" value={project.company_name} />
+        {enabled ? (
+          <>
+            <Item label="Segmento" value={data?.segment} />
+            <Item label="UF" value={data?.state} />
+            <Item label="Ano" value={data?.year} />
+            <Item
+              label="Data do contrato"
+              value={
+                data?.contracted_on && formatProjectDate(data.contracted_on)
+              }
+            />
+            <Item
+              label="Valor do contrato"
+              value={value && formatMoney(value)}
+              hint={
+                extra > 0
+                  ? `Contrato ${formatMoney(data?.original_value)} + adicional ${formatMoney(extra)}`
+                  : undefined
+              }
+            />
+            <Item
+              label="Qtde de itens no contrato"
+              value={data?.estimated_assets?.toLocaleString("pt-BR")}
+            />
+          </>
+        ) : null}
+        {enabled ? (
+          <>
+            <Item
+              label="Custo por placa"
+              value={perTag != null ? formatMoney(perTag.toFixed(2)) : null}
+            />
+            <Item
+              label="Despesas por conta de"
+              value={
+                data?.expenses_paid_by && payerLabel[data.expenses_paid_by]
+              }
+            />
+            <Item
+              label="Cliente recorrente"
+              value={data ? (data.recurring ? "Sim" : "Não") : null}
+            />
+            <Item label="Tipo" value={sector} />
+            <Item label="Origem" value={origin} />
+            <Item label="Local da vistoria" value={data?.survey_location} />
+          </>
+        ) : null}
+      </dl>
+      {enabled ? (
+        <div className="mt-5">
+          <p className="text-xs font-semibold text-muted-foreground">
+            Serviços e conformidade
+          </p>
+          <ul
+            className="mt-2 flex flex-wrap gap-2"
+            aria-label="Serviços e conformidade"
+          >
+            {projectServiceOptions.map((service) => {
+              const on = Boolean(data?.services.includes(service));
+              return (
+                <li
+                  key={service}
+                  className={cn(
+                    "rounded-md border px-2 py-1 text-xs font-semibold",
+                    on
+                      ? "border-success/30 bg-success-subtle text-success"
+                      : "border-border/60 bg-muted/30 text-muted-foreground",
+                  )}
+                >
+                  <span className="sr-only">
+                    {on ? "Contratado: " : "Não contratado: "}
+                  </span>
+                  {service}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : null}
+      {enabled && !contracts.isLoading && !contracts.isError && !contract ? (
+        <p className="mt-4 text-sm text-muted-foreground">
+          Projeto sem contrato cadastrado: os dados comerciais aparecem depois
+          de preenchidos em "Editar projeto".
+        </p>
       ) : null}
     </section>
   );
 }
 
-function buildAlerts(project: Project, summary: ProjectSummary): Alert[] {
-  const alerts: Alert[] = [];
-  if (summary.pending_issues.critical_pending_issues > 0) {
-    alerts.push({ title: 'Pendências críticas', description: `${summary.pending_issues.critical_pending_issues} pendência(s) crítica(s) exigem revisão.`, tone: 'danger' });
-  }
-  if ((summary.imports?.failed_import_sessions ?? 0) > 0) {
-    alerts.push({ title: 'Importações com falha', description: `${summary.imports?.failed_import_sessions ?? 0} sessão(ões) de importação falharam.`, tone: 'warning' });
-  }
-  if ((summary.exports?.failed_export_jobs ?? 0) > 0) {
-    alerts.push({ title: 'Exportações com falha', description: `${summary.exports?.failed_export_jobs ?? 0} exportação(ões) falharam.`, tone: 'warning' });
-  }
-  if ((summary.financial?.pending_payments ?? 0) > 0) {
-    alerts.push({ title: 'Pagamentos pendentes', description: `${summary.financial?.pending_payments ?? 0} pagamento(s) pendente(s) no financeiro.`, tone: 'info' });
-  }
-  if (summary.field_agents.total_field_agents === 0) {
-    alerts.push({ title: 'Projeto sem inventariantes', description: 'Vincule inventariantes antes de iniciar a execução em campo.', tone: 'warning' });
-  }
-  if (summary.inventory.total_items === 0) {
-    alerts.push({ title: 'Projeto sem itens', description: 'Nenhum item inventariado foi registrado para este projeto.', tone: 'warning' });
-  }
-  if (summary.accounting.total_accounting_items === 0) {
-    alerts.push({ title: 'Base contábil não importada', description: 'A base contábil ainda não possui itens para conciliação.', tone: 'info' });
-  }
-  if (lockedStatuses.includes(project.status)) {
-    alerts.push({ title: 'Projeto bloqueado operacionalmente', description: `Status atual: ${projectStatusLabels[project.status] ?? project.status}.`, tone: 'warning' });
-  }
-  return alerts;
-}
+/**
+ * Colunas calculadas da aba Projetos do Netlify, em dois blocos: execução
+ * (campo e prazos) e custos e orçado. Valores de módulos que o usuário não
+ * pode ver nem são enviados pela API e não aparecem aqui.
+ */
+function ProjectIndicators({ project }: { project: Project }) {
+  const indicators = useProjectIndicators(project.id);
+  const { enabled, contract } = useMainContract(project.id);
+  const data = contract?.data;
+  const item = indicators.data;
+  const located = item?.inventory;
+  const completion = located?.completion_pct ?? null;
+  const technicians = item?.technicians;
+  const budget = item?.budget;
+  const budgetHint = budget?.settings_missing
+    ? "Sem parâmetros financeiros vigentes."
+    : undefined;
+  const contractedOn = data?.contracted_on ?? null;
+  const finishedOn = project.finished_at?.slice(0, 10) ?? null;
+  const months = (from?: string | null) =>
+    formatOneDecimal(monthsBetween(from, finishedOn));
 
-function ProjectError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
-  const message = error instanceof Error ? error.message : 'Não foi possível carregar o workspace do projeto.';
-  // Decide pelo status/código da API, não pelo texto (que é traduzido).
-  if (error instanceof ApiError && (error.status === 404 || error.code === 'NOT_FOUND')) {
-    return <EmptyState title="Projeto não encontrado" description="Este projeto não existe ou foi removido." />;
-  }
-  return <ErrorState message={message} onRetry={onRetry} />;
-}
-
-function Info({ label, value }: { label: string; value: ReactNode }) {
-  return (
-    <div className="rounded-xl border border-border/55 bg-muted/25 p-3">
-      <dt className="text-[0.625rem] font-bold uppercase tracking-[0.1em] text-muted-foreground">{label}</dt>
-      <dd className="mt-1.5 font-semibold text-foreground">{value}</dd>
-    </div>
-  );
-}
-
-function ProjectContextInfo({ project }: { project: Project }) {
-  const { hasPermission } = usePermissions();
-  const canReadCompany = hasPermission('companies:read');
-  const canReadOrganization = hasPermission('organizations:read');
-  const company = useQuery({
-    queryKey: ['companies', 'project-context', project.company_id],
-    queryFn: () => companiesApi.get(project.company_id!),
-    enabled: canReadCompany && Boolean(project.company_id),
-  });
-  const organization = useQuery({
-    queryKey: ['organizations', 'project-context', project.organization_id],
-    queryFn: () => organizationsApi.get(project.organization_id),
-    enabled: canReadOrganization,
-  });
   return (
     <>
-      <Info label="Empresa vinculada" value={project.company_id ? company.data?.name ?? 'Empresa vinculada' : 'Não vinculada'} />
-      <Info label="Organização" value={organization.data?.trade_name || organization.data?.legal_name || (canReadOrganization ? 'Carregando organização' : 'Sua organização')} />
+      <section
+        className="premium-panel p-5 sm:p-6"
+        aria-labelledby="project-execution-heading"
+      >
+        <h2 id="project-execution-heading" className="text-lg font-bold">
+          Execução
+        </h2>
+        {indicators.isError ? (
+          <ErrorState
+            message="Não foi possível carregar os indicadores do projeto."
+            onRetry={() => void indicators.refetch()}
+          />
+        ) : null}
+        <dl className="mt-5 grid gap-x-5 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
+          {item?.addresses ? (
+            <Item label="Qtde de endereços" value={item.addresses.count} />
+          ) : null}
+          {located ? (
+            <>
+              <Item
+                label="Qtde de itens localizados"
+                value={located.located_items.toLocaleString("pt-BR")}
+                hint="Itens do inventário, sem não encontrados, duplicados e fora da base."
+              />
+              <Item
+                label="% concluído"
+                value={completion && `${formatOneDecimal(completion)}%`}
+                alert={Number(completion) > 100}
+                hint={
+                  Number(completion) > 100
+                    ? "Itens localizados acima da quantidade do contrato."
+                    : completion == null
+                      ? "Depende da qtde de itens do contrato."
+                      : "Itens localizados ÷ itens do contrato."
+                }
+              />
+            </>
+          ) : null}
+          <Item
+            label="Conclusão"
+            value={finishedOn && formatProjectDate(finishedOn)}
+          />
+          <Item
+            label="Início do inventário"
+            value={project.start_date && formatProjectDate(project.start_date)}
+          />
+          <Item
+            label="Fim do inventário"
+            value={project.end_date && formatProjectDate(project.end_date)}
+          />
+          <Item
+            label="Dias em campo"
+            value={fieldDays(project.start_date, project.end_date)}
+            hint="Fim − início do inventário + 1."
+          />
+          {enabled ? (
+            <Item
+              label="Tempo conclusão/contrato (meses)"
+              value={months(contractedOn)}
+              hint={finishedOn ? undefined : "Calculado ao concluir o projeto."}
+            />
+          ) : null}
+          <Item
+            label="Tempo conclusão/início do inventário (meses)"
+            value={months(project.start_date)}
+            hint={finishedOn ? undefined : "Calculado ao concluir o projeto."}
+          />
+        </dl>
+      </section>
+      {technicians || item?.expenses || located || budget || enabled ? (
+        <section
+          className="premium-panel p-5 sm:p-6"
+          aria-labelledby="project-costs-heading"
+        >
+          <h2 id="project-costs-heading" className="text-lg font-bold">
+            Custos e orçado
+          </h2>
+          <dl className="mt-5 grid gap-x-5 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
+            {technicians ? (
+              <>
+                <Item
+                  label="Despesas com técnicos"
+                  value={formatMoney(technicians.expenses)}
+                  hint="Diárias lançadas, sem as canceladas."
+                />
+                <Item
+                  label="% despesas com técnicos"
+                  value={
+                    technicians.pct && `${formatOneDecimal(technicians.pct)}%`
+                  }
+                  alert={technicians.pct_alert}
+                  hint={
+                    technicians.pct_alert && technicians.alert_pct
+                      ? `Acima do limite de ${formatOneDecimal(technicians.alert_pct)}% dos parâmetros.`
+                      : "Sobre o valor do contrato."
+                  }
+                />
+              </>
+            ) : null}
+            {item?.expenses ? (
+              <Item
+                label="Despesas não reembolsáveis"
+                value={formatMoney(item.expenses.non_reimbursable)}
+                hint={
+                  item.expenses.unclassified
+                    ? `${item.expenses.unclassified} despesa(s) sem tipo não entram.`
+                    : undefined
+                }
+              />
+            ) : null}
+            {located ? (
+              <Item
+                label="Valor justo"
+                value={located.fair_value && formatMoney(located.fair_value)}
+                hint={
+                  located.valued_items
+                    ? `Soma do valor usado de ${located.valued_items.toLocaleString("pt-BR")} item(ns) avaliado(s).`
+                    : "Nenhum item avaliado."
+                }
+              />
+            ) : null}
+            {budget ? (
+              <>
+                <Item
+                  label="Orçado inventariante"
+                  value={budget.inventory && formatMoney(budget.inventory)}
+                  hint={
+                    budgetHint ??
+                    (budget.items_per_day && budget.daily_rate
+                      ? `Itens do contrato ÷ ${budget.items_per_day} por dia × ${formatMoney(budget.daily_rate)}.`
+                      : undefined)
+                  }
+                />
+                <Item
+                  label="Orçado despesas"
+                  value={budget.expenses && formatMoney(budget.expenses)}
+                  hint={
+                    budgetHint ??
+                    (data?.expenses_paid_by === "company"
+                      ? `${formatOneDecimal(budget.expenses_pct)}% do valor do contrato.`
+                      : "Só quando as despesas são da empresa.")
+                  }
+                />
+              </>
+            ) : null}
+            {enabled ? (
+              <Item label="Qtde. meses orçado" value={data?.budgeted_months} />
+            ) : null}
+          </dl>
+        </section>
+      ) : null}
     </>
   );
 }
 
-function LinkButton({ to, label }: { to: string; label: string }) {
-  return <Link className="inline-flex h-10 items-center justify-center rounded-lg border border-border/70 bg-card/80 px-4 text-sm font-semibold text-foreground shadow-panel transition hover:border-primary/25 hover:bg-primary-subtle hover:text-primary" to={to}>{label}</Link>;
+/** Dados que só o GAI tem, recolhidos como em "Mais detalhes" do cadastro. */
+function ProjectMoreDetails({ project }: { project: Project }) {
+  const { enabled, contract } = useMainContract(project.id);
+  const data = contract?.data;
+  return (
+    <details className="premium-panel p-5 sm:p-6">
+      <summary className="cursor-pointer text-sm font-semibold">
+        Mais detalhes
+      </summary>
+      <dl className="mt-5 grid gap-x-5 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Item label="Código" value={project.code} />
+        <Item
+          label="Tipo de projeto"
+          value={
+            project.project_type && projectTypeLabels[project.project_type]
+          }
+        />
+        <Item
+          label="Responsável pelo projeto"
+          value={project.responsible_user_name}
+        />
+        <Item
+          label="Responsável pelo planejamento"
+          value={project.planning_responsible_user_name}
+        />
+        {enabled ? (
+          <>
+            <Item label="Número do contrato" value={data?.number} />
+            <Item
+              label="Início da vigência"
+              value={data?.starts_on && formatProjectDate(data.starts_on)}
+            />
+            <Item
+              label="Fim da vigência"
+              value={
+                (data?.current_ends_on ?? data?.ends_on) &&
+                formatProjectDate(data?.current_ends_on ?? data?.ends_on)
+              }
+            />
+          </>
+        ) : null}
+        <Item
+          label="Responsável pelo lançamento"
+          value={project.created_by_name}
+        />
+        <Item label="Criado em" value={formatDateTime(project.created_at)} />
+        <Item
+          label="Atualizado em"
+          value={formatDateTime(project.updated_at)}
+        />
+        <Item label="Descrição" value={project.description} wide />
+        <Item
+          label="Observações de planejamento"
+          value={project.planning_notes}
+          wide
+        />
+      </dl>
+    </details>
+  );
 }
-import { useQuery } from '@tanstack/react-query';
+
+/**
+ * Módulos que não estão nas abas do projeto: só o atalho, sem indicadores,
+ * com o mesmo alerta de aprovação pendente que a barra usava.
+ */
+function ProjectModules({ projectId }: { projectId: number }) {
+  const { hasPermission } = usePermissions();
+  const dashboard = useProjectDashboard(projectId);
+  const alerts = dashboard.data
+    ? projectTabAlerts(dashboard.data, {
+        approvePayments: hasPermission("payments:approve"),
+        approveExpenses: hasPermission("expenses:approve"),
+        reschedulePayments: hasPermission("payments:reschedule"),
+      })
+    : {};
+  const modules: Array<{
+    title: string;
+    to: string;
+    permissions: string[];
+    alert?: string;
+  }> = [
+    {
+      title: "Contratos",
+      to: `/app/projects/${projectId}/contracts`,
+      permissions: ["contracts:read"],
+    },
+    {
+      title: "Remuneração",
+      to: `/app/projects/${projectId}/finance/remuneration`,
+      permissions: ["payments:read"],
+      alert: alerts.remuneration?.description,
+    },
+    {
+      title: "Financeiro",
+      to: `/app/projects/${projectId}/finance`,
+      permissions: ["payments:read", "expenses:read"],
+      alert: alerts.finance?.description,
+    },
+    {
+      title: "Prestação de contas",
+      to: `/app/projects/${projectId}/finance/accountabilities`,
+      permissions: ["expense-accountabilities:read"],
+    },
+  ];
+  const visible = modules.filter((module) =>
+    module.permissions.every((key) => hasPermission(key)),
+  );
+  if (!visible.length) return null;
+  return (
+    <nav aria-label="Módulos do projeto" className="flex flex-wrap gap-2">
+      {visible.map((module) => (
+        <Link
+          key={module.title}
+          to={module.to}
+          title={module.alert ? `Atenção: ${module.alert}` : undefined}
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border/70 bg-card/80 px-3 text-sm font-semibold text-foreground transition hover:border-primary/25 hover:bg-primary-subtle hover:text-primary"
+        >
+          {module.alert ? (
+            <AlertTriangle
+              size={14}
+              className="text-destructive"
+              aria-label={`Atenção: ${module.alert}`}
+            />
+          ) : null}
+          {module.title}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+function Item({
+  label,
+  value,
+  hint,
+  wide,
+  alert,
+}: {
+  label: string;
+  value: ReactNode;
+  hint?: string;
+  wide?: boolean;
+  /** Valor fora do esperado (limite dos parâmetros ou acima do contrato). */
+  alert?: boolean;
+}) {
+  const empty = value == null || value === "" || value === false;
+  return (
+    <div className={cn("min-w-0", wide && "sm:col-span-2")}>
+      <dt className="text-[0.625rem] font-bold uppercase tracking-[0.1em] text-muted-foreground">
+        {label}
+      </dt>
+      <dd
+        className={cn(
+          "mt-1 whitespace-pre-wrap break-words text-sm font-semibold",
+          alert && !empty ? "text-destructive" : "text-foreground",
+        )}
+        title={hint}
+      >
+        {empty ? "—" : value}
+      </dd>
+      {hint ? (
+        <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>
+      ) : null}
+    </div>
+  );
+}
+
+function ProjectError({
+  error,
+  onRetry,
+}: {
+  error: unknown;
+  onRetry: () => void;
+}) {
+  // Decide pelo status/código da API, não pelo texto (que é traduzido).
+  if (
+    error instanceof ApiError &&
+    (error.status === 404 || error.code === "NOT_FOUND")
+  ) {
+    return (
+      <EmptyState
+        title="Projeto não encontrado"
+        description="Este projeto não existe ou foi removido."
+      />
+    );
+  }
+  const message =
+    error instanceof Error
+      ? error.message
+      : "Não foi possível carregar o projeto.";
+  return <ErrorState message={message} onRetry={onRetry} />;
+}

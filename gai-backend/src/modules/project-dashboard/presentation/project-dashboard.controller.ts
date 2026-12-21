@@ -34,6 +34,8 @@ import { ProjectSummaryService } from '../application/services/project-summary.s
 import { ProjectDashboardAnalyticsService } from '../application/services/project-dashboard-analytics.service';
 import { ProjectDashboardQueryDto } from '../application/dto/project-dashboard-query.dto';
 import { ProjectDashboardAnalyticsResponseDto } from '../application/dto/project-dashboard-response.dto';
+import { ProjectRegistrationIndicatorsDto } from '../application/dto/project-registration-indicators.dto';
+import { ProjectRegistrationIndicatorsService } from '../application/services/project-registration-indicators.service';
 
 interface AuthenticatedRequest extends Request {
   user?: AuthenticatedUser;
@@ -47,7 +49,27 @@ export class ProjectDashboardController {
   constructor(
     private readonly summaries: ProjectSummaryService,
     private readonly analytics: ProjectDashboardAnalyticsService,
+    private readonly indicators: ProjectRegistrationIndicatorsService,
   ) {}
+
+  @Get('registration-indicators')
+  @RequirePermissions('projects:read')
+  @ApiOperation({
+    summary: 'Indicadores do Resumo do projeto',
+    description:
+      'Execução, custos e orçado do projeto. Cada grupo vem nulo sem a permissão do módulo de origem.',
+  })
+  @ApiParam({ name: 'projectId', type: 'integer', format: 'int64' })
+  @ApiOkResponse({ type: ProjectRegistrationIndicatorsDto })
+  @ApiUnauthorizedResponse()
+  @ApiForbiddenResponse()
+  @ApiNotFoundResponse()
+  registrationIndicators(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.indicators.get(projectId, this.toActor(req));
+  }
 
   @Get('summary')
   @RequirePermissions('projects:read')

@@ -279,6 +279,12 @@ export const projectsApi = {
         },
       })
       .then((r) => r.data),
+  registrationIndicators: (projectId: number) =>
+    api
+      .get<import("@/features/projects/projectIndicators").ProjectRegistrationIndicators>(
+        `/projects/${projectId}/registration-indicators`,
+      )
+      .then((r) => r.data),
   dashboard: (projectId: number) =>
     api
       .get<ProjectSummary>(`/projects/${projectId}/dashboard`, {

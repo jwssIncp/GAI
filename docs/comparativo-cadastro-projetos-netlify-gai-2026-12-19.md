@@ -434,3 +434,61 @@ Pedido: as telas de cadastro e de edição passam a ter exatamente os campos do 
 - Backend: 703 unitários; integração em SQLite (projetos, empresas, contratos) e em MySQL descartável (contratos, cadastro, edição, orçamentos: 78 testes, com as migrations rodando de verdade).
 - No navegador (servidor local de teste): projeto criado com contrato em uma gravação; edição reabre todos os campos; aditivo de R$ 2.000,00 com motivo levou o contrato de R$ 48.000,00 a R$ 50.000,00 (versão 2). Salvar aditivo sem motivo é bloqueado na tela.
 - Corrigido durante a verificação: o bloco "Forma de pagamento" era recriado a cada tecla em outro campo; o aditivo não enviava o contrato quando nada mais mudava (o servidor recusava com 400).
+
+## 14. Resumo do projeto simplificado (21/12/2026)
+
+Pedido: a tela aberta ao clicar num projeto no Painel Geral (aba Resumo) passa a mostrar só os dados cadastrais, no padrão da aba **Projetos** do Netlify (linha do projeto + detalhe expandido).
+
+**O que a tela mostra, nesta ordem**
+- Cabeçalho: nome, "Editar projeto" e as ações de ciclo de vida (mesmas permissões de antes).
+- Bloco **Projeto**, com a situação: Motivo (se em aberto, só para projeto não concluído), Empresa, Segmento, UF, Ano, Data do contrato, Valor do contrato (vigente; com aditivo, mostra "Contrato + adicional"), Qtde de itens no contrato, Conclusão, Início e Fim do inventário, Custo por placa, Despesas por conta de, Cliente recorrente, Tipo, Origem, Local da vistoria e Serviços e conformidade (contratados destacados).
+- **Endereços**: unidades vinculadas, com a quantidade de itens de cada uma e o total.
+- **Mais detalhes** (recolhido): código, tipo de projeto, responsáveis, número e vigência do contrato, responsável pelo lançamento, criação/atualização, descrição e observações.
+- Atalhos para Contratos, Remuneração, Financeiro e Prestação de contas, que não estão nas abas do projeto (com o aviso de aprovação pendente).
+- **Histórico do cadastro** (recolhido; só busca as alterações quando é aberto).
+
+**O que saiu**: painel "Pulso do projeto", cartões de indicadores, progresso, alertas operacionais, ações rápidas, resumo por módulo, atividades recentes e "Configurações operacionais". Os indicadores continuam na aba Dashboard; cada operação, no seu módulo.
+
+**Fora do Netlify, de propósito**: colunas calculadas e operacionais da tabela do Netlify (% concluído, despesas com técnicos, orçados, valor justo, itens localizados) não entram: são indicadores, não cadastro.
+
+**Segurança**: dados comerciais só com `contracts:read` (sem a permissão, nem são buscados); endereços com `project-units:read`; atalhos só aparecem com a permissão do módulo. A aba "Equipe de campo" (`summary#inventariantes`) continua igual e mostra só os inventariantes.
+
+**Verificação**: frontend 773 testes, lint e tipos sem erros; conferido no navegador com servidor de teste e projeto fictício.
+
+## 15. Indicadores do Resumo do projeto (21/12/2026)
+
+Pedido: incluir no Resumo todas as colunas da aba Projetos do Netlify, calculando o que for derivado. Os 28 campos ficaram assim:
+
+| Campo do Netlify | No GAI | Origem |
+|---|---|---|
+| Status, Motivo, Projeto | Selo de situação, "Motivo (se em aberto)", título da página | cadastro do projeto |
+| Segmento, UF, Ano, Data Contrato, Valor Contrato, Qtde Itens Contrato | bloco "Projeto" | contrato principal |
+| Custo Por Placa | bloco "Projeto" | valor do contrato ÷ itens do contrato |
+| Despesas Cliente | "Despesas por conta de" (Cliente/Empresa) | contrato |
+| Recorrente | "Cliente recorrente" | contrato |
+| Conclusão, Data Inventário Inic./Fim | bloco "Execução" | cadastro do projeto |
+| Qtde Endereços | "Qtde de endereços" | unidades vinculadas ao projeto |
+| Qtde Itens localizados | calculado | itens do inventário, sem não encontrados, duplicados, removidos e inativos |
+| % Concluído | calculado | itens localizados ÷ itens do contrato × 100; acima de 100% fica em vermelho com aviso |
+| Dias em campo (d) | calculado | fim − início do inventário + 1 |
+| Tempo Conclusão/Contrato (m) | calculado | dias entre data do contrato e conclusão ÷ 30,4375 |
+| Tempo Conclusão/Início Invent. (m) | calculado | dias entre início do inventário e conclusão ÷ 30,4375 |
+| Despesas com Técnicos | calculado | soma das diárias lançadas, sem as canceladas (mesma fórmula da Remuneração) |
+| % Despesas com Técnicos | calculado | ÷ valor vigente do contrato; vermelho acima do limite dos parâmetros financeiros |
+| Despesas não Reembolsáveis | calculado | despesas do tipo "não reembolsável", sem canceladas ou recusadas |
+| Valor Justo | calculado | soma do valor usado dos itens avaliados (sem duplicados e fora da base) |
+| Orçado Inventariante | calculado | itens do contrato ÷ produtividade × diária dos parâmetros financeiros |
+| Orçado Despesas | calculado | % orçado dos parâmetros × valor do contrato, só quando as despesas são da empresa |
+| Qtde. meses orçado | campo novo no contrato | informado em "Editar projeto › Mais detalhes" (1 a 120) |
+
+**Diferenças em relação ao Netlify, de propósito**
+- Itens localizados, valor justo e despesas não reembolsáveis eram digitados à mão no Netlify; no GAI vêm do inventário e das despesas lançadas, então não ficam desatualizados.
+- Os orçados do Netlify aceitavam valor digitado por cima da fórmula. No GAI a fórmula usa os parâmetros financeiros da organização (diária, produtividade e %), que já são configuráveis e versionados; por isso não há valor manual por projeto. Sem parâmetros vigentes, os orçados ficam em branco com aviso, em vez de usar números fixos.
+- % despesas com técnicos usa o valor vigente do contrato (com aditivos), como a tela de Remuneração.
+- Qtde. meses orçado não existia no GAI. Entrou no contrato como campo opcional, sem migration (o contrato guarda os dados em JSON versionado). Alternativa futura: derivar do orçamento ligado ao projeto (dias disponíveis), quando houver.
+
+**Segurança**: uma rota nova, `GET /projects/:id/registration-indicators` (`projects:read` e escopo do projeto). Cada grupo só é calculado com a permissão do módulo de origem: endereços (`project-units:read`), inventário (`inventory-items:read`), técnicos (`payments:read`), despesas (`expenses:read`) e orçado (`contracts:read`). Sem a permissão, o grupo vem nulo e a tela não mostra os campos dele.
+
+**Organização da tela**: o bloco "Projeto" continua com o cadastro; abaixo vêm "Execução" (endereços, itens localizados, % concluído, datas, dias em campo e tempos) e "Custos e orçado". Cada número calculado tem uma linha curta explicando a conta.
+
+**Código**: a fórmula de custos por projeto saiu da Remuneração para `payments-expenses/domain/project-cost.formulas.ts` e passou a ser usada pelos dois lugares, para os números baterem.

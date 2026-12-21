@@ -332,10 +332,12 @@ export function CommercialMoreFields({
   initial,
   locked,
   creating,
+  errors,
 }: {
   initial?: Partial<ContractSnapshot> | null;
   locked: boolean;
   creating: boolean;
+  errors?: CommercialErrors;
 }) {
   const [startsOn, setStartsOn] = useState(initial?.starts_on ?? "");
   const lockedHint = locked ? "Contrato ativo: altere por aditivo." : undefined;
@@ -381,6 +383,23 @@ export function CommercialMoreFields({
           min={startsOn || undefined}
           readOnly={locked}
           defaultValue={initial?.ends_on ?? ""}
+        />
+      </FormField>
+      <FormField
+        label="Qtde. meses orçado"
+        optional
+        error={errors?.budgeted_months}
+        hint="Prazo orçado para o projeto, em meses."
+      >
+        <input
+          type="number"
+          min="1"
+          max="120"
+          step="1"
+          inputMode="numeric"
+          className={projectSelectClass}
+          name="contract_budgeted_months"
+          defaultValue={initial?.budgeted_months ?? ""}
         />
       </FormField>
     </>

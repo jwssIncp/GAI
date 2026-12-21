@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { ContractSnapshot } from "@/features/contracts/contractsApi";
 
 export type CommercialErrors = Partial<
-  Record<"year" | "segment" | "original_value", string>
+  Record<"year" | "segment" | "original_value" | "budgeted_months", string>
 >;
 
 /** Estado compartilhado entre as partes (custo por placa, recorrente, parceiro). */

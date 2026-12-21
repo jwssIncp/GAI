@@ -755,6 +755,18 @@ describe("Project registration and management", () => {
     const ends = screen.getByLabelText("Fim da vigência");
     await userEvent.clear(ends);
     await userEvent.type(ends, "2027-06-30");
+    // Qtde. meses orçado: de 1 a 120.
+    const months = screen.getByLabelText("Qtde. meses orçado");
+    await userEvent.type(months, "0");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Criar projeto" }),
+    );
+    expect(
+      await screen.findByText("Informe de 1 a 120 meses."),
+    ).toBeInTheDocument();
+    expect(mocks.createWithContract).not.toHaveBeenCalled();
+    await userEvent.clear(months);
+    await userEvent.type(months, "6");
     await userEvent.click(
       screen.getByRole("button", { name: "Criar projeto" }),
     );
@@ -764,6 +776,7 @@ describe("Project registration and management", () => {
       ends_on: "2027-06-30",
       commercial_origin_code: "recurring",
       recurring: true,
+      budgeted_months: 6,
     });
   });
   it("comissão parceiro Sim registra a comissão na aba Comissões ao criar", async () => {

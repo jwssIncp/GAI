@@ -80,6 +80,7 @@ export function normalizeContract(input: ContractDataDto): ContractDataDto {
     state: (input.state?.trim().toUpperCase() || null) as BrazilianState | null,
     survey_location: input.survey_location?.trim() || null,
     partner_commission: input.partner_commission ?? null,
+    budgeted_months: input.budgeted_months ?? null,
     status: input.status,
   };
   if (
@@ -99,6 +100,13 @@ export function normalizeContract(input: ContractDataDto): ContractDataDto {
     )
   )
     invalid('Comissão de parceiro inválida.');
+  if (
+    data.budgeted_months != null &&
+    (!Number.isInteger(data.budgeted_months) ||
+      data.budgeted_months < 1 ||
+      data.budgeted_months > 120)
+  )
+    invalid('Qtde. de meses orçado inválida (1 a 120).');
   if (data.survey_location && data.survey_location.length > 120)
     invalid('Local da vistoria com mais de 120 caracteres.');
   if (data.original_value && cents(data.original_value) < 0n)
